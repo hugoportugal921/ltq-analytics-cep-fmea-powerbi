@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LTQ Analytics — Power BI Dashboard (Forno, Descarepação, CEP, Secagem, PFMEA, 5W2H & Laminadores)</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background-color: #f1f5f9; color: #0f172a; }
+    .pbi-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 0.75rem; box-shadow: 0 1px 3px rgba(15,23,42,0.06); }
+    .pbi-tab { transition: all 0.15s ease; }
+    .pbi-tab.active { background: #1e3a5f; color: #ffffff; border-bottom: 3px solid #f59e0b; }
+    .pbi-tab:not(.active):hover { background: #e2e8f0; color: #0f172a; }
+    .kpi-accent-navy { border-top: 4px solid #1b365d; }
+    .kpi-accent-amber { border-top: 4px solid #d97706; }
+    .kpi-accent-emerald { border-top: 4px solid #059669; }
+    .kpi-accent-rose { border-top: 4px solid #e11d48; }
+    .kpi-accent-sky { border-top: 4px solid #0284c7; }
+    .toast-enter { animation: fadeSlide 0.25s ease-out; }
+    @keyframes fadeSlide { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .table-scroll::-webkit-scrollbar { height: 6px; width: 6px; }
+    .table-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <header class="bg-[#0f172a] text-white border-b border-slate-800 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-400">
+          <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight leading-tight">LTQ Analytics — Laminador de Tiras a Quente</h1>
+          <p class="text-xs text-slate-400">Forno, Descarepação, Laminadores R1–F7, Secagem, CEP I-MR, ANOVA, PFMEA &amp; 5W2H • 180 Bobinas (Jan–Jun 2026)</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <span id="badge-filtered-count" class="px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-slate-200 font-medium">180 bobinas</span>
+        
+        <a href="./projeto_ltq_powerbi_base.xlsx" download class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-medium transition hidden sm:inline-flex items-center gap-1">Excel Power BI</a>
+        <a href="./relatorio_tecnico_ltq_dmaic.pdf" target="_blank" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-medium transition hidden sm:inline-flex items-center gap-1">Relatório PDF</a>
+        <a href="https://colab.research.google.com/github/hugoportugal921/ltq-analytics-cep-fmea-powerbi/blob/main/analise_estatistica_ltq_colab.ipynb" target="_blank" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 font-medium transition hidden md:inline-flex items-center gap-1">Abrir no Colab</a>
+        <button id="btn-reset-filters" type="button" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold transition flex items-center gap-1.5">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+          Limpar Filtros
+        </button>
+      </div>
+    </div>
+
+    <div class="bg-[#1e293b] border-t border-slate-700/80">
+      <div class="max-w-7xl mx-auto px-4 py-2.5 grid grid-cols-2 md:grid-cols-4 gap-2.5">
+        <div>
+          <label for="filter-mes" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Mês</label>
+          <select id="filter-mes" class="w-full bg-slate-900 border border-slate-700 rounded-md px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-400">
+            <option value="ALL">Todos os Meses</option>
+          </select>
+        </div>
+        <div>
+          <label for="filter-turno" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Turno</label>
+          <select id="filter-turno" class="w-full bg-slate-900 border border-slate-700 rounded-md px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-400">
+            <option value="ALL">Todos os Turnos</option>
+          </select>
+        </div>
+        <div>
+          <label for="filter-aco" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Grau de Aço (Ajusta LIE/LSE)</label>
+          <select id="filter-aco" class="w-full bg-slate-900 border border-slate-700 rounded-md px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-400">
+            <option value="ALL">Todos os Aços</option>
+          </select>
+        </div>
+        <div>
+          <label for="filter-etapa" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Etapa / Laminador</label>
+          <select id="filter-etapa" class="w-full bg-slate-900 border border-slate-700 rounded-md px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-400">
+            <option value="ALL">Todas as Etapas</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <nav class="bg-slate-100 text-slate-700 border-b border-slate-300">
+      <div class="max-w-7xl mx-auto px-4 flex overflow-x-auto gap-1 py-1">
+        <button type="button" data-tab="overview" class="pbi-tab active px-3.5 py-2 rounded-t-md text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center gap-1.5">
+          <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Visão Geral
+        </button>
+        <button type="button" data-tab="cep" class="pbi-tab px-3.5 py-2 rounded-t-md text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center gap-1.5">
+          <i data-lucide="activity" class="w-4 h-4"></i> CEP &amp; Secagem
+        </button>
+        <button type="button" data-tab="laminadores" class="pbi-tab px-3.5 py-2 rounded-t-md text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center gap-1.5">
+          <i data-lucide="cpu" class="w-4 h-4"></i> Laminadores (R1–F7)
+        </button>
+        <button type="button" data-tab="fmea" class="pbi-tab px-3.5 py-2 rounded-t-md text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center gap-1.5">
+          <i data-lucide="shield-alert" class="w-4 h-4"></i> Matriz PFMEA
+        </button>
+        <button type="button" data-tab="plano" class="pbi-tab px-3.5 py-2 rounded-t-md text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center gap-1.5">
+          <i data-lucide="clipboard-check" class="w-4 h-4"></i> Plano 5W2H &amp; DAX
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-5 space-y-5">
+
+    <!-- ABA 1: VISÃO GERAL -->
+    <section id="tab-overview" class="space-y-5">
+      <div class="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+        <div class="pbi-card kpi-accent-navy p-4">
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Total de Bobinas</p>
+          <p id="kpi-bobinas" class="text-2xl font-extrabold text-slate-900 mt-1">0</p>
+          <p id="kpi-ton" class="text-xs text-slate-500 mt-1">0 t laminadas</p>
+        </div>
+        <div class="pbi-card kpi-accent-emerald p-4">
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Rendimento Metálico</p>
+          <p id="kpi-rendimento" class="text-2xl font-extrabold text-emerald-700 mt-1">0,00%</p>
+          <p class="text-xs text-slate-500 mt-1">Meta industrial: ≥ 96,50%</p>
+        </div>
+        <div class="pbi-card kpi-accent-rose p-4">
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Taxa de Refugo / NC</p>
+          <p id="kpi-taxa-nc" class="text-2xl font-extrabold text-rose-600 mt-1">0,0%</p>
+          <p id="kpi-qtd-nc" class="text-xs text-slate-500 mt-1">0 bobinas NC</p>
+        </div>
+        <div class="pbi-card kpi-accent-amber p-4">
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">COPQ (Não Qualidade)</p>
+          <p id="kpi-copq" class="text-2xl font-extrabold text-amber-700 mt-1">R$ 0</p>
+          <p class="text-xs text-slate-500 mt-1">Sucata + retrabalho</p>
+        </div>
+        <div class="pbi-card kpi-accent-sky p-4 col-span-2 lg:col-span-1">
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Cpk Secagem (Umidade)</p>
+          <p id="kpi-cpk-umid" class="text-2xl font-extrabold text-sky-700 mt-1">0,00</p>
+          <p id="kpi-cpk-sub" class="text-xs text-slate-500 mt-1">Meta ≥ 1,33</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="pbi-card p-4">
+          <h2 class="text-sm font-bold text-slate-800">Diagrama de Pareto — Defeitos no LTQ</h2>
+          <p class="text-xs text-slate-500 mb-3">Ocorrências por modo de defeito e % acumulada</p>
+          <div class="relative h-72"><canvas id="chart-pareto"></canvas></div>
+        </div>
+        <div class="pbi-card p-4">
+          <h2 class="text-sm font-bold text-slate-800">Tendência Mensal — Taxa NC (%) &amp; Rendimento (%)</h2>
+          <p class="text-xs text-slate-500 mb-3">Picos em Abr–Mai associados a secagem, descarepação e desgaste F6/F7</p>
+          <div class="relative h-72"><canvas id="chart-trend"></canvas></div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="pbi-card p-4">
+          <h2 class="text-sm font-bold text-slate-800 mb-1">COPQ (R$) por Etapa / Laminador</h2>
+          <p class="text-xs text-slate-500 mb-3">Inclui Forno, Descarepação, R1–F7 e Secagem</p>
+          <div class="relative h-64"><canvas id="chart-copq-etapa"></canvas></div>
+        </div>
+        <div class="pbi-card p-4">
+          <h2 class="text-sm font-bold text-slate-800 mb-1">ANOVA por Turno (Taxa NC &amp; Umidade)</h2>
+          <p id="anova-turno-note" class="text-xs text-slate-500 mb-3">p = 0,0207 — diferença significativa no Turno C</p>
+          <div class="relative h-64"><canvas id="chart-turno"></canvas></div>
+        </div>
+        <div class="pbi-card p-4">
+          <h2 class="text-sm font-bold text-slate-800 mb-1">Desempenho por Grau de Aço</h2>
+          <p class="text-xs text-slate-500 mb-3">Taxa NC (%) e Cpk Espessura (API 5L X60 mais exigente)</p>
+          <div class="relative h-64"><canvas id="chart-aco-comp"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 2: CEP & SECAGEM -->
+    <section id="tab-cep" class="hidden space-y-5">
+      <div class="pbi-card p-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-bold text-slate-800">Análise Estatística de Processo (CEP I-MR) &amp; Regressão</h2>
+          <p id="cep-active-grade-note" class="text-xs text-slate-500">Especificações dinâmicas ajustadas ao grau de aço selecionado no filtro superior</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <label for="cep-var-select" class="text-xs font-semibold text-slate-600">Variável:</label>
+          <select id="cep-var-select" class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:border-amber-500">
+            <option value="umidade">Umidade Residual / Secagem (%)</option>
+            <option value="temp_forno">Temp. Desenfornamento — Forno (°C)</option>
+            <option value="espessura">Espessura de Saída (mm)</option>
+            <option value="temp_acab">Temperatura de Acabamento (°C)</option>
+            <option value="temp_bob">Temperatura de Bobinamento (°C)</option>
+            <option value="pressao_desc">Pressão de Descarepação (bar)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div class="pbi-card p-3.5">
+          <p class="text-[11px] font-semibold uppercase text-slate-500">Média (μ)</p>
+          <p id="cep-mean" class="text-xl font-bold text-slate-900 mt-1">-</p>
+        </div>
+        <div class="pbi-card p-3.5">
+          <p class="text-[11px] font-semibold uppercase text-slate-500">Desvio Padrão (σ)</p>
+          <p id="cep-std" class="text-xl font-bold text-slate-900 mt-1">-</p>
+        </div>
+        <div class="pbi-card p-3.5">
+          <p class="text-[11px] font-semibold uppercase text-slate-500">Índice Cp</p>
+          <p id="cep-cp" class="text-xl font-bold text-sky-700 mt-1">-</p>
+        </div>
+        <div class="pbi-card p-3.5">
+          <p class="text-[11px] font-semibold uppercase text-slate-500">Índice Cpk</p>
+          <p id="cep-cpk" class="text-xl font-bold text-amber-700 mt-1">-</p>
+        </div>
+        <div class="pbi-card p-3.5">
+          <p class="text-[11px] font-semibold uppercase text-slate-500">Limites (LIC / LSC)</p>
+          <p id="cep-limits" class="text-sm font-bold text-slate-800 mt-2">-</p>
+        </div>
+        <div class="pbi-card p-3.5">
+          <p class="text-[11px] font-semibold uppercase text-slate-500">Fora de Controle</p>
+          <p id="cep-ooc" class="text-xl font-bold text-rose-600 mt-1">0</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="pbi-card p-4 lg:col-span-2">
+          <h3 id="cep-chart-title" class="text-sm font-bold text-slate-800 mb-1">Carta de Controle Individual (I)</h3>
+          <p class="text-xs text-slate-500 mb-3">Pontos em vermelho violam LSC (+3σ) ou LIC (-3σ) — requerem investigação de causa especial (OCAP)</p>
+          <div class="relative h-72"><canvas id="chart-cep-line"></canvas></div>
+        </div>
+        <div class="pbi-card p-4">
+          <h3 class="text-sm font-bold text-slate-800 mb-1">Histograma de Distribuição</h3>
+          <p id="cep-spec-note" class="text-xs text-slate-500 mb-3">Frequência das medições vs. especificações</p>
+          <div class="relative h-72"><canvas id="chart-cep-hist"></canvas></div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="pbi-card p-4">
+          <h3 class="text-sm font-bold text-slate-800 mb-1">Carta de Amplitude Móvel (MR)</h3>
+          <p class="text-xs text-slate-500 mb-3">Monitora a estabilidade da variabilidade ponto a ponto (LSC MR = 3,267 × MR médio)</p>
+          <div class="relative h-64"><canvas id="chart-cep-mr"></canvas></div>
+        </div>
+        <div class="pbi-card p-4">
+          <h3 class="text-sm font-bold text-slate-800 mb-1">Regressão Linear — Força de Laminação vs. Temp. Acabamento</h3>
+          <p id="reg-note" class="text-xs text-slate-500 mb-3">Correlação térmica: queda de temperatura eleva a carga nas cadeiras</p>
+          <div class="relative h-64"><canvas id="chart-reg-scatter"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 3: LAMINADORES -->
+    <section id="tab-laminadores" class="hidden space-y-5">
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div class="pbi-card kpi-accent-navy p-4">
+          <p class="text-[11px] font-semibold uppercase text-slate-500">OEE Médio da Linha</p>
+          <p id="lam-oee" class="text-2xl font-extrabold text-slate-900 mt-1">0,0%</p>
+          <p class="text-xs text-slate-500 mt-1">13 equipamentos (Forno a Bobinadeira)</p>
+        </div>
+        <div class="pbi-card kpi-accent-emerald p-4">
+          <p class="text-[11px] font-semibold uppercase text-slate-500">Disponibilidade Média</p>
+          <p id="lam-disp" class="text-2xl font-extrabold text-emerald-700 mt-1">0,0%</p>
+          <p class="text-xs text-slate-500 mt-1">Meta: ≥ 95,0%</p>
+        </div>
+        <div class="pbi-card kpi-accent-sky p-4">
+          <p class="text-[11px] font-semibold uppercase text-slate-500">MTBF Médio</p>
+          <p id="lam-mtbf" class="text-2xl font-extrabold text-sky-700 mt-1">0 h</p>
+          <p class="text-xs text-slate-500 mt-1">Tempo médio entre falhas</p>
+        </div>
+        <div class="pbi-card kpi-accent-rose p-4">
+          <p class="text-[11px] font-semibold uppercase text-slate-500">Equipamentos em Alerta</p>
+          <p id="lam-crit" class="text-2xl font-extrabold text-rose-600 mt-1">0</p>
+          <p class="text-xs text-slate-500 mt-1">Status Atenção ou Crítico</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="pbi-card p-4">
+          <h2 class="text-sm font-bold text-slate-800 mb-1">OEE (%) e Disponibilidade (%) por Equipamento / Cadeira</h2>
+          <p class="text-xs text-slate-500 mb-3">F6 e Mesa de Resfriamento/Secagem lideram perdas de eficiência</p>
+          <div class="relative h-72"><canvas id="chart-lam-oee"></canvas></div>
+        </div>
+        <div class="pbi-card p-4">
+          <h2 class="text-sm font-bold text-slate-800 mb-1">Desgaste de Cilindros (% do Limite de Troca)</h2>
+          <p class="text-xs text-slate-500 mb-3">Cadeiras F5, F6 e F7 próximas ao limite crítico de campanha</p>
+          <div class="relative h-72"><canvas id="chart-lam-wear"></canvas></div>
+        </div>
+      </div>
+
+      <div class="pbi-card p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-sm font-bold text-slate-800">Monitoramento Detalhado das Cadeiras e Equipamentos</h2>
+          <select id="lam-status-filter" class="bg-slate-50 border border-slate-300 rounded-md px-2.5 py-1 text-xs font-medium text-slate-700">
+            <option value="ALL">Todos os Status</option>
+            <option value="Crítico">Crítico</option>
+            <option value="Atenção">Atenção</option>
+            <option value="Normal">Normal</option>
+          </select>
+        </div>
+        <div class="overflow-x-auto table-scroll">
+          <table class="w-full text-xs text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-800 text-white">
+                <th class="px-3 py-2.5">ID</th>
+                <th class="px-3 py-2.5">Laminador / Equipamento</th>
+                <th class="px-3 py-2.5">Tipo</th>
+                <th class="px-3 py-2.5 text-right">Força Média (kN)</th>
+                <th class="px-3 py-2.5 text-right">Desgaste (mm)</th>
+                <th class="px-3 py-2.5 text-right">Disp. (%)</th>
+                <th class="px-3 py-2.5 text-right">OEE (%)</th>
+                <th class="px-3 py-2.5 text-right">MTBF (h)</th>
+                <th class="px-3 py-2.5 text-center">Status</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-laminadores" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 4: PFMEA -->
+    <section id="tab-fmea" class="hidden space-y-5">
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div class="pbi-card kpi-accent-rose p-4">
+          <p class="text-[11px] font-semibold uppercase text-slate-500">NPR Máximo Inicial</p>
+          <p id="fmea-max" class="text-2xl font-extrabold text-rose-600 mt-1">0</p>
+          <p class="text-xs text-slate-500 mt-1">Maior risco do LTQ</p>
+        </div>
+        <div class="pbi-card kpi-accent-amber p-4">
+          <p class="text-[11px] font-semibold uppercase text-slate-500">NPR Médio Inicial</p>
+          <p id="fmea-avg1" class="text-2xl font-extrabold text-amber-700 mt-1">0</p>
+          <p class="text-xs text-slate-500 mt-1">Antes das ações</p>
+        </div>
+        <div class="pbi-card kpi-accent-emerald p-4">
+          <p class="text-[11px] font-semibold uppercase text-slate-500">NPR Médio Residual</p>
+          <p id="fmea-avg2" class="text-2xl font-extrabold text-emerald-700 mt-1">0</p>
+          <p class="text-xs text-slate-500 mt-1">Pós-plano 5W2H</p>
+        </div>
+        <div class="pbi-card kpi-accent-navy p-4">
+          <p class="text-[11px] font-semibold uppercase text-slate-500">Redução Média de Risco</p>
+          <p id="fmea-red" class="text-2xl font-extrabold text-slate-900 mt-1">0%</p>
+          <p class="text-xs text-slate-500 mt-1">Eficácia projetada</p>
+        </div>
+      </div>
+
+      <div class="pbi-card p-4">
+        <h2 class="text-sm font-bold text-slate-800 mb-1">Comparativo NPR Inicial vs. NPR Residual por Modo de Falha</h2>
+        <p class="text-xs text-slate-500 mb-3">Impacto das ações recomendadas na redução do risco operacional (S × O × D)</p>
+        <div class="relative h-72"><canvas id="chart-fmea"></canvas></div>
+      </div>
+
+      <div class="pbi-card p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-sm font-bold text-slate-800">Matriz PFMEA Completa — Laminador de Tiras a Quente</h2>
+          <select id="fmea-prio-filter" class="bg-slate-50 border border-slate-300 rounded-md px-2.5 py-1 text-xs font-medium text-slate-700">
+            <option value="ALL">Todas as Prioridades</option>
+            <option value="Crítica">Crítica (NPR ≥ 250)</option>
+            <option value="Alta">Alta (160–249)</option>
+            <option value="Média">Média (&lt; 160)</option>
+          </select>
+        </div>
+        <div class="overflow-x-auto table-scroll">
+          <table class="w-full text-xs text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-800 text-white">
+                <th class="px-2.5 py-2.5">ID</th>
+                <th class="px-2.5 py-2.5">Etapa</th>
+                <th class="px-2.5 py-2.5">Modo de Falha</th>
+                <th class="px-2.5 py-2.5">Causa Raiz</th>
+                <th class="px-2 py-2.5 text-center">S/O/D</th>
+                <th class="px-2.5 py-2.5 text-right">NPR Ini</th>
+                <th class="px-2.5 py-2.5 text-center">Prioridade</th>
+                <th class="px-2.5 py-2.5">Ação Recomendada</th>
+                <th class="px-2.5 py-2.5 text-right">NPR Pós</th>
+                <th class="px-2.5 py-2.5 text-right">Redução</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-fmea" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 5: PLANO 5W2H & DAX -->
+    <section id="tab-plano" class="hidden space-y-5">
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div class="pbi-card kpi-accent-emerald p-4">
+          <p class="text-[11px] font-semibold uppercase text-slate-500">Progresso Médio 5W2H</p>
+          <p id="p5-prog" class="text-2xl font-extrabold text-emerald-700 mt-1">0%</p>
+          <p id="p5-done" class="text-xs text-slate-500 mt-1">0 de 12 concluídas</p>
+        </div>
+        <div class="pbi-card kpi-accent-sky p-4">
+          <p class="text-[11px] font-semibold uppercase text-slate-500">Em Andamento</p>
+          <p id="p5-wip" class="text-2xl font-extrabold text-sky-700 mt-1">0</p>
+          <p class="text-xs text-slate-500 mt-1">Ações em execução</p>
+        </div>
+        <div class="pbi-card kpi-accent-rose p-4">
+          <p class="text-[11px] font-semibold uppercase text-slate-500">Atrasadas</p>
+          <p id="p5-late" class="text-2xl font-extrabold text-rose-600 mt-1">0</p>
+          <p class="text-xs text-slate-500 mt-1">Requerem escalonamento</p>
+        </div>
+        <div class="pbi-card kpi-accent-amber p-4">
+          <p class="text-[11px] font-semibold uppercase text-slate-500">Investimento Total (How Much)</p>
+          <p id="p5-budget" class="text-2xl font-extrabold text-amber-700 mt-1">R$ 0</p>
+          <p class="text-xs text-slate-500 mt-1">Orçamento previsto</p>
+        </div>
+      </div>
+
+      <div class="pbi-card p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm font-bold text-slate-800">Plano de Ação 5W2H Integrado ao PFMEA</h2>
+            <p class="text-xs text-slate-500">Clique no botão de status de qualquer linha para simular a atualização do andamento</p>
+          </div>
+          <select id="p5-status-filter" class="bg-slate-50 border border-slate-300 rounded-md px-2.5 py-1 text-xs font-medium text-slate-700">
+            <option value="ALL">Todos os Status</option>
+            <option value="Concluído">Concluído</option>
+            <option value="Em Andamento">Em Andamento</option>
+            <option value="Atrasado">Atrasado</option>
+            <option value="Planejado">Planejado</option>
+          </select>
+        </div>
+        <div class="overflow-x-auto table-scroll">
+          <table class="w-full text-xs text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-800 text-white">
+                <th class="px-2.5 py-2.5">ID</th>
+                <th class="px-2.5 py-2.5">FMEA</th>
+                <th class="px-2.5 py-2.5">What (O Quê)</th>
+                <th class="px-2.5 py-2.5">Why (Por Quê)</th>
+                <th class="px-2.5 py-2.5">Where / Who</th>
+                <th class="px-2.5 py-2.5 text-center">When</th>
+                <th class="px-2.5 py-2.5 text-right">How Much</th>
+                <th class="px-2.5 py-2.5 text-center">Status (Clique)</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-5w2h" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="pbi-card p-4">
+        <div class="mb-3">
+          <h2 class="text-sm font-bold text-slate-800">Medidas DAX Prontas para Power BI Desktop</h2>
+          <p class="text-xs text-slate-500">Importe <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">projeto_ltq_powerbi_base.xlsx</code> no Power BI e cole as fórmulas abaixo</p>
+        </div>
+        <div id="dax-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <div id="toast" class="fixed bottom-4 right-4 hidden bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-lg shadow-lg border border-slate-700 z-50 toast-enter"></div>
+
+  <script>
+    const RAW_DATA = {"specs": {"temp_forno": {"alvo": 1220.0, "lie": 1195.0, "lse": 1245.0, "unidade": "°C"}, "espessura": {"alvo": 3.0, "lie": 2.88, "lse": 3.12, "unidade": "mm"}, "temp_acab": {"alvo": 860.0, "lie": 840.0, "lse": 880.0, "unidade": "°C"}, "temp_bob": {"alvo": 620.0, "lie": 595.0, "lse": 645.0, "unidade": "°C"}, "pressao_desc": {"alvo": 180.0, "lie": 160.0, "lse": 200.0, "unidade": "bar"}, "umidade": {"alvo": 1.1, "lie": 0.0, "lse": 2.0, "unidade": "%"}}, "specs_by_aco": {"ALL": {"temp_forno": {"alvo": 1220.0, "lie": 1195.0, "lse": 1245.0, "unidade": "°C"}, "espessura": {"alvo": 3.0, "lie": 2.88, "lse": 3.12, "unidade": "mm"}, "temp_acab": {"alvo": 860.0, "lie": 840.0, "lse": 880.0, "unidade": "°C"}, "temp_bob": {"alvo": 620.0, "lie": 595.0, "lse": 645.0, "unidade": "°C"}, "pressao_desc": {"alvo": 180.0, "lie": 160.0, "lse": 200.0, "unidade": "bar"}, "umidade": {"alvo": 1.1, "lie": 0.0, "lse": 2.0, "unidade": "%"}}, "SAE 1008": {"temp_forno": {"alvo": 1210.0, "lie": 1185.0, "lse": 1235.0, "unidade": "°C"}, "espessura": {"alvo": 3.0, "lie": 2.88, "lse": 3.12, "unidade": "mm"}, "temp_acab": {"alvo": 865.0, "lie": 845.0, "lse": 885.0, "unidade": "°C"}, "temp_bob": {"alvo": 630.0, "lie": 605.0, "lse": 655.0, "unidade": "°C"}, "pressao_desc": {"alvo": 175.0, "lie": 158.0, "lse": 195.0, "unidade": "bar"}, "umidade": {"alvo": 1.1, "lie": 0.0, "lse": 2.0, "unidade": "%"}}, "SAE 1020": {"temp_forno": {"alvo": 1215.0, "lie": 1190.0, "lse": 1240.0, "unidade": "°C"}, "espessura": {"alvo": 3.0, "lie": 2.88, "lse": 3.12, "unidade": "mm"}, "temp_acab": {"alvo": 860.0, "lie": 840.0, "lse": 880.0, "unidade": "°C"}, "temp_bob": {"alvo": 625.0, "lie": 600.0, "lse": 650.0, "unidade": "°C"}, "pressao_desc": {"alvo": 180.0, "lie": 160.0, "lse": 200.0, "unidade": "bar"}, "umidade": {"alvo": 1.1, "lie": 0.0, "lse": 2.0, "unidade": "%"}}, "ASTM A36": {"temp_forno": {"alvo": 1225.0, "lie": 1200.0, "lse": 1250.0, "unidade": "°C"}, "espessura": {"alvo": 3.0, "lie": 2.89, "lse": 3.11, "unidade": "mm"}, "temp_acab": {"alvo": 855.0, "lie": 838.0, "lse": 875.0, "unidade": "°C"}, "temp_bob": {"alvo": 615.0, "lie": 592.0, "lse": 638.0, "unidade": "°C"}, "pressao_desc": {"alvo": 182.0, "lie": 162.0, "lse": 202.0, "unidade": "bar"}, "umidade": {"alvo": 1.05, "lie": 0.0, "lse": 1.9, "unidade": "%"}}, "API 5L X60": {"temp_forno": {"alvo": 1235.0, "lie": 1215.0, "lse": 1255.0, "unidade": "°C"}, "espessura": {"alvo": 3.0, "lie": 2.91, "lse": 3.09, "unidade": "mm"}, "temp_acab": {"alvo": 845.0, "lie": 830.0, "lse": 860.0, "unidade": "°C"}, "temp_bob": {"alvo": 600.0, "lie": 582.0, "lse": 618.0, "unidade": "°C"}, "pressao_desc": {"alvo": 188.0, "lie": 168.0, "lse": 205.0, "unidade": "bar"}, "umidade": {"alvo": 0.95, "lie": 0.0, "lse": 1.75, "unidade": "%"}}}, "bobinas": [{"id_bobina": "BOB-2026-0001", "data": "2026-01-02", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno A", "aco": "ASTM A36", "etapa": "Forno Reaquecimento", "temp_forno": 1224.2, "espessura_alvo": 3.0, "espessura": 3.024, "temp_acab": 854.1, "temp_bob": 604.2, "pressao_desc": 180.3, "umidade": 1.13, "forca_kn": 19573, "peso_ent": 22.22, "peso_sai": 21.7, "rendimento": 0.9766, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0002", "data": "2026-01-03", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno B", "aco": "SAE 1008", "etapa": "Descarepação", "temp_forno": 1210.9, "espessura_alvo": 3.0, "espessura": 2.975, "temp_acab": 859.5, "temp_bob": 631.8, "pressao_desc": 175.3, "umidade": 1.41, "forca_kn": 18667, "peso_ent": 24.16, "peso_sai": 23.51, "rendimento": 0.9731, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0003", "data": "2026-01-04", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno C", "aco": "SAE 1020", "etapa": "Descarepação", "temp_forno": 1221.6, "espessura_alvo": 3.0, "espessura": 3.007, "temp_acab": 863.8, "temp_bob": 626.8, "pressao_desc": 173.1, "umidade": 1.45, "forca_kn": 18134, "peso_ent": 23.27, "peso_sai": 22.54, "rendimento": 0.9686, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0004", "data": "2026-01-05", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno A", "aco": "SAE 1020", "etapa": "Acabador F1-F4", "temp_forno": 1203.6, "espessura_alvo": 3.0, "espessura": 3.023, "temp_acab": 850.3, "temp_bob": 631.1, "pressao_desc": 179.5, "umidade": 0.86, "forca_kn": 18969, "peso_ent": 22.25, "peso_sai": 21.81, "rendimento": 0.9802, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0005", "data": "2026-01-06", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno B", "aco": "SAE 1008", "etapa": "Descarepação", "temp_forno": 1214.9, "espessura_alvo": 3.0, "espessura": 3.016, "temp_acab": 862.7, "temp_bob": 624.8, "pressao_desc": 178.1, "umidade": 0.99, "forca_kn": 18288, "peso_ent": 23.64, "peso_sai": 23.04, "rendimento": 0.9746, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0006", "data": "2026-01-07", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno C", "aco": "SAE 1008", "etapa": "Acabador F5-F7", "temp_forno": 1227.5, "espessura_alvo": 3.0, "espessura": 3.032, "temp_acab": 874.1, "temp_bob": 640.3, "pressao_desc": 166.2, "umidade": 1.24, "forca_kn": 17059, "peso_ent": 24.28, "peso_sai": 23.6, "rendimento": 0.972, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0007", "data": "2026-01-08", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno A", "aco": "SAE 1008", "etapa": "Forno Reaquecimento", "temp_forno": 1207.6, "espessura_alvo": 3.0, "espessura": 3.025, "temp_acab": 867.7, "temp_bob": 646.7, "pressao_desc": 171.2, "umidade": 1.25, "forca_kn": 17651, "peso_ent": 24.52, "peso_sai": 23.96, "rendimento": 0.9772, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0008", "data": "2026-01-09", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno B", "aco": "SAE 1008", "etapa": "Descarepação", "temp_forno": 1203.8, "espessura_alvo": 3.0, "espessura": 2.975, "temp_acab": 861.8, "temp_bob": 616.7, "pressao_desc": 171.5, "umidade": 0.84, "forca_kn": 18720, "peso_ent": 24.79, "peso_sai": 24.2, "rendimento": 0.9762, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0009", "data": "2026-01-10", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno C", "aco": "SAE 1008", "etapa": "Forno Reaquecimento", "temp_forno": 1218.1, "espessura_alvo": 3.0, "espessura": 3.045, "temp_acab": 868.6, "temp_bob": 622.7, "pressao_desc": 177.4, "umidade": 1.48, "forca_kn": 18496, "peso_ent": 24.7, "peso_sai": 23.97, "rendimento": 0.9704, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0010", "data": "2026-01-11", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno A", "aco": "SAE 1008", "etapa": "Acabador F5-F7", "temp_forno": 1209.8, "espessura_alvo": 3.0, "espessura": 2.982, "temp_acab": 858.6, "temp_bob": 628.9, "pressao_desc": 180.1, "umidade": 1.44, "forca_kn": 19166, "peso_ent": 23.0, "peso_sai": 22.28, "rendimento": 0.9687, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0011", "data": "2026-01-12", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno B", "aco": "API 5L X60", "etapa": "Descarepação", "temp_forno": 1230.3, "espessura_alvo": 3.0, "espessura": 3.0, "temp_acab": 853.5, "temp_bob": 592.4, "pressao_desc": 196.4, "umidade": 0.85, "forca_kn": 21761, "peso_ent": 24.02, "peso_sai": 23.44, "rendimento": 0.9759, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0012", "data": "2026-01-13", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno C", "aco": "ASTM A36", "etapa": "Acabador F1-F4", "temp_forno": 1222.3, "espessura_alvo": 3.0, "espessura": 3.045, "temp_acab": 854.3, "temp_bob": 631.4, "pressao_desc": 190.5, "umidade": 1.28, "forca_kn": 18989, "peso_ent": 22.51, "peso_sai": 22.15, "rendimento": 0.984, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0013", "data": "2026-01-14", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno A", "aco": "API 5L X60", "etapa": "Resfriamento/Secagem", "temp_forno": 1242.4, "espessura_alvo": 3.0, "espessura": 3.02, "temp_acab": 855.4, "temp_bob": 605.1, "pressao_desc": 184.8, "umidade": 0.96, "forca_kn": 21163, "peso_ent": 22.37, "peso_sai": 21.7, "rendimento": 0.97, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0014", "data": "2026-01-15", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno B", "aco": "SAE 1020", "etapa": "Descarepação", "temp_forno": 1216.5, "espessura_alvo": 3.0, "espessura": 2.947, "temp_acab": 858.2, "temp_bob": 626.9, "pressao_desc": 189.0, "umidade": 1.3, "forca_kn": 18348, "peso_ent": 22.95, "peso_sai": 22.4, "rendimento": 0.976, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0015", "data": "2026-01-16", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno C", "aco": "SAE 1008", "etapa": "Descarepação", "temp_forno": 1204.7, "espessura_alvo": 3.0, "espessura": 3.054, "temp_acab": 864.2, "temp_bob": 635.0, "pressao_desc": 178.8, "umidade": 1.57, "forca_kn": 18425, "peso_ent": 24.34, "peso_sai": 23.95, "rendimento": 0.984, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0016", "data": "2026-01-17", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno A", "aco": "SAE 1008", "etapa": "Acabador F5-F7", "temp_forno": 1226.1, "espessura_alvo": 3.0, "espessura": 3.004, "temp_acab": 871.9, "temp_bob": 638.6, "pressao_desc": 164.3, "umidade": 0.98, "forca_kn": 17700, "peso_ent": 24.16, "peso_sai": 23.72, "rendimento": 0.9818, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0017", "data": "2026-01-18", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno B", "aco": "SAE 1008", "etapa": "Acabador F1-F4", "temp_forno": 1202.5, "espessura_alvo": 3.0, "espessura": 3.018, "temp_acab": 862.0, "temp_bob": 619.3, "pressao_desc": 174.7, "umidade": 1.21, "forca_kn": 18097, "peso_ent": 24.34, "peso_sai": 23.87, "rendimento": 0.9807, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0018", "data": "2026-01-19", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno C", "aco": "SAE 1008", "etapa": "Acabador F1-F4", "temp_forno": 1213.9, "espessura_alvo": 3.0, "espessura": 2.991, "temp_acab": 868.1, "temp_bob": 630.0, "pressao_desc": 163.5, "umidade": 1.8, "forca_kn": 18267, "peso_ent": 23.32, "peso_sai": 22.95, "rendimento": 0.9841, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0019", "data": "2026-01-20", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno A", "aco": "API 5L X60", "etapa": "Resfriamento/Secagem", "temp_forno": 1251.8, "espessura_alvo": 3.0, "espessura": 2.985, "temp_acab": 851.2, "temp_bob": 596.5, "pressao_desc": 188.4, "umidade": 0.78, "forca_kn": 22064, "peso_ent": 22.75, "peso_sai": 22.03, "rendimento": 0.9684, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0020", "data": "2026-01-21", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno B", "aco": "SAE 1008", "etapa": "Resfriamento/Secagem", "temp_forno": 1211.5, "espessura_alvo": 3.0, "espessura": 2.966, "temp_acab": 867.0, "temp_bob": 652.8, "pressao_desc": 165.7, "umidade": 0.89, "forca_kn": 17726, "peso_ent": 22.01, "peso_sai": 21.57, "rendimento": 0.98, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0021", "data": "2026-01-22", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno C", "aco": "API 5L X60", "etapa": "Acabador F5-F7", "temp_forno": 1223.0, "espessura_alvo": 3.0, "espessura": 3.0, "temp_acab": 848.9, "temp_bob": 603.4, "pressao_desc": 187.8, "umidade": 0.64, "forca_kn": 23157, "peso_ent": 21.76, "peso_sai": 21.36, "rendimento": 0.9816, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0022", "data": "2026-01-23", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno A", "aco": "ASTM A36", "etapa": "Acabador F5-F7", "temp_forno": 1240.9, "espessura_alvo": 3.0, "espessura": 3.002, "temp_acab": 861.8, "temp_bob": 619.2, "pressao_desc": 174.9, "umidade": 0.94, "forca_kn": 18550, "peso_ent": 22.88, "peso_sai": 22.31, "rendimento": 0.9751, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0023", "data": "2026-01-24", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno B", "aco": "SAE 1020", "etapa": "Resfriamento/Secagem", "temp_forno": 1218.4, "espessura_alvo": 3.0, "espessura": 3.052, "temp_acab": 861.2, "temp_bob": 632.2, "pressao_desc": 175.4, "umidade": 1.0, "forca_kn": 17735, "peso_ent": 21.74, "peso_sai": 21.24, "rendimento": 0.977, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0024", "data": "2026-01-25", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno C", "aco": "API 5L X60", "etapa": "Resfriamento/Secagem", "temp_forno": 1246.5, "espessura_alvo": 3.0, "espessura": 3.036, "temp_acab": 849.6, "temp_bob": 598.4, "pressao_desc": 197.3, "umidade": 1.67, "forca_kn": 21635, "peso_ent": 22.72, "peso_sai": 22.32, "rendimento": 0.9824, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0025", "data": "2026-01-26", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno A", "aco": "API 5L X60", "etapa": "Acabador F5-F7", "temp_forno": 1218.1, "espessura_alvo": 3.0, "espessura": 2.935, "temp_acab": 840.4, "temp_bob": 599.3, "pressao_desc": 183.2, "umidade": 1.03, "forca_kn": 22600, "peso_ent": 21.94, "peso_sai": 21.57, "rendimento": 0.9831, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0026", "data": "2026-01-27", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno B", "aco": "SAE 1008", "etapa": "Acabador F1-F4", "temp_forno": 1194.8, "espessura_alvo": 3.0, "espessura": 2.994, "temp_acab": 868.8, "temp_bob": 629.0, "pressao_desc": 171.8, "umidade": 0.94, "forca_kn": 17535, "peso_ent": 23.11, "peso_sai": 22.41, "rendimento": 0.9697, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0027", "data": "2026-01-28", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno C", "aco": "API 5L X60", "etapa": "Forno Reaquecimento", "temp_forno": 1229.6, "espessura_alvo": 3.0, "espessura": 3.028, "temp_acab": 853.3, "temp_bob": 600.3, "pressao_desc": 184.3, "umidade": 0.99, "forca_kn": 21975, "peso_ent": 22.91, "peso_sai": 22.56, "rendimento": 0.9847, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0028", "data": "2026-01-29", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno A", "aco": "SAE 1008", "etapa": "Resfriamento/Secagem", "temp_forno": 1200.5, "espessura_alvo": 3.0, "espessura": 3.035, "temp_acab": 858.6, "temp_bob": 634.8, "pressao_desc": 176.9, "umidade": 0.83, "forca_kn": 19026, "peso_ent": 22.52, "peso_sai": 21.84, "rendimento": 0.9698, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0029", "data": "2026-01-30", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno B", "aco": "API 5L X60", "etapa": "Resfriamento/Secagem", "temp_forno": 1239.1, "espessura_alvo": 3.0, "espessura": 2.986, "temp_acab": 846.0, "temp_bob": 603.4, "pressao_desc": 175.4, "umidade": 1.04, "forca_kn": 22103, "peso_ent": 22.01, "peso_sai": 21.33, "rendimento": 0.9691, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0030", "data": "2026-01-31", "mes": "2026-01", "mes_label": "Jan/26", "turno": "Turno C", "aco": "API 5L X60", "etapa": "Resfriamento/Secagem", "temp_forno": 1240.8, "espessura_alvo": 3.0, "espessura": 3.041, "temp_acab": 835.7, "temp_bob": 611.6, "pressao_desc": 180.9, "umidade": 1.17, "forca_kn": 24729, "peso_ent": 24.15, "peso_sai": 23.43, "rendimento": 0.9702, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0031", "data": "2026-02-01", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno A", "aco": "API 5L X60", "etapa": "Descarepação", "temp_forno": 1235.8, "espessura_alvo": 3.0, "espessura": 2.984, "temp_acab": 852.9, "temp_bob": 589.8, "pressao_desc": 199.2, "umidade": 1.03, "forca_kn": 21619, "peso_ent": 24.12, "peso_sai": 23.66, "rendimento": 0.9809, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0032", "data": "2026-02-02", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno B", "aco": "SAE 1008", "etapa": "Descarepação", "temp_forno": 1211.6, "espessura_alvo": 3.0, "espessura": 2.968, "temp_acab": 875.3, "temp_bob": 635.7, "pressao_desc": 171.1, "umidade": 1.06, "forca_kn": 16814, "peso_ent": 24.74, "peso_sai": 24.14, "rendimento": 0.9757, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0033", "data": "2026-02-03", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno C", "aco": "API 5L X60", "etapa": "Forno Reaquecimento", "temp_forno": 1239.6, "espessura_alvo": 3.0, "espessura": 3.011, "temp_acab": 850.4, "temp_bob": 598.7, "pressao_desc": 192.2, "umidade": 1.31, "forca_kn": 22226, "peso_ent": 23.5, "peso_sai": 22.94, "rendimento": 0.9762, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0034", "data": "2026-02-04", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno A", "aco": "SAE 1020", "etapa": "Acabador F5-F7", "temp_forno": 1208.6, "espessura_alvo": 3.0, "espessura": 2.998, "temp_acab": 867.2, "temp_bob": 641.4, "pressao_desc": 170.4, "umidade": 1.11, "forca_kn": 17318, "peso_ent": 23.95, "peso_sai": 23.32, "rendimento": 0.9737, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0035", "data": "2026-02-05", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno B", "aco": "SAE 1020", "etapa": "Forno Reaquecimento", "temp_forno": 1211.6, "espessura_alvo": 3.0, "espessura": 2.974, "temp_acab": 854.9, "temp_bob": 637.9, "pressao_desc": 174.9, "umidade": 1.06, "forca_kn": 18491, "peso_ent": 22.83, "peso_sai": 22.37, "rendimento": 0.9799, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0036", "data": "2026-02-06", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno C", "aco": "SAE 1008", "etapa": "Acabador F1-F4", "temp_forno": 1217.2, "espessura_alvo": 3.0, "espessura": 3.063, "temp_acab": 863.7, "temp_bob": 638.2, "pressao_desc": 172.5, "umidade": 1.07, "forca_kn": 18945, "peso_ent": 21.5, "peso_sai": 21.07, "rendimento": 0.98, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0037", "data": "2026-02-07", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno A", "aco": "SAE 1020", "etapa": "Acabador F5-F7", "temp_forno": 1210.3, "espessura_alvo": 3.0, "espessura": 2.969, "temp_acab": 855.2, "temp_bob": 626.8, "pressao_desc": 182.2, "umidade": 0.59, "forca_kn": 18746, "peso_ent": 21.78, "peso_sai": 21.26, "rendimento": 0.9761, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0038", "data": "2026-02-08", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno B", "aco": "ASTM A36", "etapa": "Desbaste R1-R2", "temp_forno": 1220.6, "espessura_alvo": 3.0, "espessura": 3.024, "temp_acab": 845.4, "temp_bob": 612.6, "pressao_desc": 182.4, "umidade": 0.9, "forca_kn": 20622, "peso_ent": 22.31, "peso_sai": 21.8, "rendimento": 0.9771, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0039", "data": "2026-02-09", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno C", "aco": "API 5L X60", "etapa": "Forno Reaquecimento", "temp_forno": 1225.9, "espessura_alvo": 3.0, "espessura": 3.04, "temp_acab": 845.7, "temp_bob": 610.4, "pressao_desc": 188.2, "umidade": 0.93, "forca_kn": 22703, "peso_ent": 23.98, "peso_sai": 23.31, "rendimento": 0.9721, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0040", "data": "2026-02-10", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno A", "aco": "SAE 1008", "etapa": "Acabador F1-F4", "temp_forno": 1209.3, "espessura_alvo": 3.0, "espessura": 3.038, "temp_acab": 877.4, "temp_bob": 627.7, "pressao_desc": 175.1, "umidade": 1.09, "forca_kn": 18032, "peso_ent": 23.01, "peso_sai": 22.35, "rendimento": 0.9713, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0041", "data": "2026-02-11", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno B", "aco": "ASTM A36", "etapa": "Resfriamento/Secagem", "temp_forno": 1209.8, "espessura_alvo": 3.0, "espessura": 2.953, "temp_acab": 857.2, "temp_bob": 608.7, "pressao_desc": 174.8, "umidade": 1.0, "forca_kn": 19709, "peso_ent": 24.46, "peso_sai": 23.78, "rendimento": 0.9722, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0042", "data": "2026-02-12", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno C", "aco": "SAE 1020", "etapa": "Descarepação", "temp_forno": 1206.7, "espessura_alvo": 3.0, "espessura": 3.016, "temp_acab": 865.9, "temp_bob": 625.9, "pressao_desc": 176.5, "umidade": 0.97, "forca_kn": 17342, "peso_ent": 21.76, "peso_sai": 21.33, "rendimento": 0.9802, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0043", "data": "2026-02-13", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno A", "aco": "SAE 1008", "etapa": "Desbaste R1-R2", "temp_forno": 1206.0, "espessura_alvo": 3.0, "espessura": 2.995, "temp_acab": 865.0, "temp_bob": 641.0, "pressao_desc": 172.8, "umidade": 1.08, "forca_kn": 17656, "peso_ent": 22.87, "peso_sai": 22.45, "rendimento": 0.9816, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0044", "data": "2026-02-14", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno B", "aco": "SAE 1020", "etapa": "Resfriamento/Secagem", "temp_forno": 1194.1, "espessura_alvo": 3.0, "espessura": 2.955, "temp_acab": 850.4, "temp_bob": 632.6, "pressao_desc": 179.5, "umidade": 0.78, "forca_kn": 19151, "peso_ent": 22.66, "peso_sai": 22.03, "rendimento": 0.9722, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0045", "data": "2026-02-15", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno C", "aco": "API 5L X60", "etapa": "Resfriamento/Secagem", "temp_forno": 1224.1, "espessura_alvo": 3.0, "espessura": 3.042, "temp_acab": 835.0, "temp_bob": 597.2, "pressao_desc": 192.3, "umidade": 1.14, "forca_kn": 23634, "peso_ent": 22.61, "peso_sai": 22.01, "rendimento": 0.9735, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0046", "data": "2026-02-16", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno A", "aco": "SAE 1020", "etapa": "Descarepação", "temp_forno": 1215.7, "espessura_alvo": 3.0, "espessura": 2.983, "temp_acab": 860.8, "temp_bob": 623.8, "pressao_desc": 173.7, "umidade": 1.06, "forca_kn": 18538, "peso_ent": 21.59, "peso_sai": 21.03, "rendimento": 0.9741, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0047", "data": "2026-02-17", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno B", "aco": "SAE 1008", "etapa": "Acabador F1-F4", "temp_forno": 1217.0, "espessura_alvo": 3.0, "espessura": 3.01, "temp_acab": 867.9, "temp_bob": 636.2, "pressao_desc": 169.0, "umidade": 1.12, "forca_kn": 17937, "peso_ent": 22.33, "peso_sai": 21.96, "rendimento": 0.9834, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0048", "data": "2026-02-18", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno C", "aco": "SAE 1008", "etapa": "Acabador F1-F4", "temp_forno": 1195.8, "espessura_alvo": 3.0, "espessura": 3.047, "temp_acab": 861.4, "temp_bob": 622.6, "pressao_desc": 169.0, "umidade": 0.92, "forca_kn": 17832, "peso_ent": 24.63, "peso_sai": 24.18, "rendimento": 0.9817, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0049", "data": "2026-02-19", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno A", "aco": "SAE 1008", "etapa": "Descarepação", "temp_forno": 1217.8, "espessura_alvo": 3.0, "espessura": 3.036, "temp_acab": 863.3, "temp_bob": 628.0, "pressao_desc": 164.9, "umidade": 0.97, "forca_kn": 18713, "peso_ent": 23.97, "peso_sai": 23.56, "rendimento": 0.9829, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0050", "data": "2026-02-20", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno B", "aco": "API 5L X60", "etapa": "Resfriamento/Secagem", "temp_forno": 1243.9, "espessura_alvo": 3.0, "espessura": 3.006, "temp_acab": 848.0, "temp_bob": 595.9, "pressao_desc": 194.0, "umidade": 1.28, "forca_kn": 22379, "peso_ent": 23.86, "peso_sai": 23.47, "rendimento": 0.9837, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0051", "data": "2026-02-21", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno C", "aco": "ASTM A36", "etapa": "Acabador F5-F7", "temp_forno": 1235.3, "espessura_alvo": 3.0, "espessura": 3.05, "temp_acab": 862.0, "temp_bob": 607.1, "pressao_desc": 194.3, "umidade": 1.71, "forca_kn": 19033, "peso_ent": 22.91, "peso_sai": 22.42, "rendimento": 0.9786, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0052", "data": "2026-02-22", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno A", "aco": "SAE 1020", "etapa": "Desbaste R1-R2", "temp_forno": 1208.2, "espessura_alvo": 3.0, "espessura": 3.037, "temp_acab": 849.9, "temp_bob": 639.4, "pressao_desc": 153.8, "umidade": 1.48, "forca_kn": 18424, "peso_ent": 22.94, "peso_sai": 20.25, "rendimento": 0.8827, "status": "Não Conforme", "defeito": "Carepa Incrustada", "copq": 11839.12}, {"id_bobina": "BOB-2026-0053", "data": "2026-02-23", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno B", "aco": "SAE 1008", "etapa": "Resfriamento/Secagem", "temp_forno": 1201.6, "espessura_alvo": 3.0, "espessura": 2.991, "temp_acab": 854.6, "temp_bob": 634.6, "pressao_desc": 187.0, "umidade": 1.05, "forca_kn": 19296, "peso_ent": 24.41, "peso_sai": 23.94, "rendimento": 0.9807, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0054", "data": "2026-02-24", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno C", "aco": "SAE 1020", "etapa": "Acabador F5-F7", "temp_forno": 1212.2, "espessura_alvo": 3.0, "espessura": 3.009, "temp_acab": 860.2, "temp_bob": 627.7, "pressao_desc": 182.6, "umidade": 1.14, "forca_kn": 19085, "peso_ent": 22.62, "peso_sai": 21.94, "rendimento": 0.9699, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0055", "data": "2026-02-25", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno A", "aco": "ASTM A36", "etapa": "Descarepação", "temp_forno": 1243.2, "espessura_alvo": 3.0, "espessura": 3.005, "temp_acab": 867.2, "temp_bob": 620.9, "pressao_desc": 182.7, "umidade": 0.65, "forca_kn": 18168, "peso_ent": 23.12, "peso_sai": 22.46, "rendimento": 0.9715, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0056", "data": "2026-02-26", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno B", "aco": "SAE 1008", "etapa": "Descarepação", "temp_forno": 1199.9, "espessura_alvo": 3.0, "espessura": 2.99, "temp_acab": 858.0, "temp_bob": 622.9, "pressao_desc": 168.6, "umidade": 0.97, "forca_kn": 18759, "peso_ent": 23.96, "peso_sai": 23.47, "rendimento": 0.9795, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0057", "data": "2026-02-27", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno C", "aco": "ASTM A36", "etapa": "Descarepação", "temp_forno": 1225.0, "espessura_alvo": 3.0, "espessura": 3.032, "temp_acab": 856.0, "temp_bob": 618.4, "pressao_desc": 179.7, "umidade": 0.81, "forca_kn": 19649, "peso_ent": 23.1, "peso_sai": 22.47, "rendimento": 0.9727, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0058", "data": "2026-02-28", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno A", "aco": "API 5L X60", "etapa": "Acabador F1-F4", "temp_forno": 1239.8, "espessura_alvo": 3.0, "espessura": 2.997, "temp_acab": 848.7, "temp_bob": 601.8, "pressao_desc": 188.4, "umidade": 1.11, "forca_kn": 22528, "peso_ent": 23.26, "peso_sai": 22.8, "rendimento": 0.9802, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0059", "data": "2026-03-01", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno B", "aco": "API 5L X60", "etapa": "Acabador F1-F4", "temp_forno": 1233.7, "espessura_alvo": 3.0, "espessura": 2.983, "temp_acab": 849.1, "temp_bob": 593.8, "pressao_desc": 182.2, "umidade": 1.17, "forca_kn": 21860, "peso_ent": 22.11, "peso_sai": 21.76, "rendimento": 0.9842, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0060", "data": "2026-03-02", "mes": "2026-02", "mes_label": "Fev/26", "turno": "Turno C", "aco": "API 5L X60", "etapa": "Acabador F1-F4", "temp_forno": 1236.5, "espessura_alvo": 3.0, "espessura": 3.03, "temp_acab": 840.3, "temp_bob": 609.1, "pressao_desc": 191.3, "umidade": 1.26, "forca_kn": 23344, "peso_ent": 23.36, "peso_sai": 22.89, "rendimento": 0.9799, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0061", "data": "2026-03-03", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno A", "aco": "API 5L X60", "etapa": "Forno Reaquecimento", "temp_forno": 1235.9, "espessura_alvo": 3.0, "espessura": 2.954, "temp_acab": 846.2, "temp_bob": 595.0, "pressao_desc": 187.0, "umidade": 0.69, "forca_kn": 21721, "peso_ent": 24.77, "peso_sai": 24.27, "rendimento": 0.9798, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0062", "data": "2026-03-04", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno B", "aco": "ASTM A36", "etapa": "Acabador F5-F7", "temp_forno": 1230.2, "espessura_alvo": 3.0, "espessura": 2.995, "temp_acab": 842.7, "temp_bob": 616.3, "pressao_desc": 180.1, "umidade": 1.21, "forca_kn": 20511, "peso_ent": 22.07, "peso_sai": 21.71, "rendimento": 0.9837, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0063", "data": "2026-03-05", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno C", "aco": "SAE 1008", "etapa": "Acabador F1-F4", "temp_forno": 1204.8, "espessura_alvo": 3.0, "espessura": 2.999, "temp_acab": 864.7, "temp_bob": 641.2, "pressao_desc": 168.5, "umidade": 1.18, "forca_kn": 17776, "peso_ent": 24.1, "peso_sai": 23.48, "rendimento": 0.9743, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0064", "data": "2026-03-06", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno A", "aco": "ASTM A36", "etapa": "Resfriamento/Secagem", "temp_forno": 1209.3, "espessura_alvo": 3.0, "espessura": 2.962, "temp_acab": 854.3, "temp_bob": 605.6, "pressao_desc": 183.1, "umidade": 0.63, "forca_kn": 19489, "peso_ent": 22.05, "peso_sai": 21.6, "rendimento": 0.9796, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0065", "data": "2026-03-07", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno B", "aco": "ASTM A36", "etapa": "Acabador F5-F7", "temp_forno": 1224.1, "espessura_alvo": 3.0, "espessura": 3.017, "temp_acab": 851.5, "temp_bob": 604.7, "pressao_desc": 179.4, "umidade": 1.31, "forca_kn": 19720, "peso_ent": 21.63, "peso_sai": 21.15, "rendimento": 0.9778, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0066", "data": "2026-03-08", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno C", "aco": "SAE 1020", "etapa": "Descarepação", "temp_forno": 1215.1, "espessura_alvo": 3.0, "espessura": 3.088, "temp_acab": 867.8, "temp_bob": 629.8, "pressao_desc": 203.3, "umidade": 0.99, "forca_kn": 16836, "peso_ent": 23.72, "peso_sai": 23.26, "rendimento": 0.9806, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0067", "data": "2026-03-09", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno A", "aco": "SAE 1008", "etapa": "Acabador F5-F7", "temp_forno": 1199.3, "espessura_alvo": 3.0, "espessura": 3.009, "temp_acab": 865.4, "temp_bob": 627.7, "pressao_desc": 170.5, "umidade": 0.81, "forca_kn": 17935, "peso_ent": 22.65, "peso_sai": 22.18, "rendimento": 0.9792, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0068", "data": "2026-03-10", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno B", "aco": "ASTM A36", "etapa": "Resfriamento/Secagem", "temp_forno": 1225.2, "espessura_alvo": 3.0, "espessura": 2.975, "temp_acab": 883.1, "temp_bob": 611.2, "pressao_desc": 182.1, "umidade": 0.84, "forca_kn": 16789, "peso_ent": 21.79, "peso_sai": 19.94, "rendimento": 0.9151, "status": "Não Conforme", "defeito": "Trinca de Borda / Térmica", "copq": 7710.7}, {"id_bobina": "BOB-2026-0069", "data": "2026-03-11", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno C", "aco": "ASTM A36", "etapa": "Resfriamento/Secagem", "temp_forno": 1225.2, "espessura_alvo": 3.0, "espessura": 3.014, "temp_acab": 859.3, "temp_bob": 609.1, "pressao_desc": 184.5, "umidade": 1.48, "forca_kn": 18753, "peso_ent": 22.96, "peso_sai": 22.6, "rendimento": 0.9843, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0070", "data": "2026-03-12", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno A", "aco": "SAE 1008", "etapa": "Descarepação", "temp_forno": 1203.9, "espessura_alvo": 3.0, "espessura": 2.983, "temp_acab": 874.7, "temp_bob": 628.3, "pressao_desc": 167.4, "umidade": 1.11, "forca_kn": 16599, "peso_ent": 23.84, "peso_sai": 23.36, "rendimento": 0.9799, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0071", "data": "2026-03-13", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno B", "aco": "SAE 1008", "etapa": "Acabador F1-F4", "temp_forno": 1212.3, "espessura_alvo": 3.0, "espessura": 3.064, "temp_acab": 875.8, "temp_bob": 641.4, "pressao_desc": 172.1, "umidade": 1.02, "forca_kn": 17568, "peso_ent": 23.83, "peso_sai": 23.3, "rendimento": 0.9778, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0072", "data": "2026-03-14", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno C", "aco": "SAE 1020", "etapa": "Acabador F1-F4", "temp_forno": 1212.4, "espessura_alvo": 3.0, "espessura": 2.997, "temp_acab": 860.2, "temp_bob": 628.6, "pressao_desc": 179.9, "umidade": 1.56, "forca_kn": 17899, "peso_ent": 21.73, "peso_sai": 21.12, "rendimento": 0.9719, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0073", "data": "2026-03-15", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno A", "aco": "API 5L X60", "etapa": "Desbaste R1-R2", "temp_forno": 1236.4, "espessura_alvo": 3.0, "espessura": 2.974, "temp_acab": 854.4, "temp_bob": 600.2, "pressao_desc": 181.0, "umidade": 1.12, "forca_kn": 21349, "peso_ent": 22.97, "peso_sai": 22.44, "rendimento": 0.9769, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0074", "data": "2026-03-16", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno B", "aco": "SAE 1020", "etapa": "Acabador F5-F7", "temp_forno": 1202.3, "espessura_alvo": 3.0, "espessura": 2.943, "temp_acab": 865.9, "temp_bob": 638.8, "pressao_desc": 180.4, "umidade": 0.61, "forca_kn": 18149, "peso_ent": 24.32, "peso_sai": 23.79, "rendimento": 0.9782, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0075", "data": "2026-03-17", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno C", "aco": "SAE 1008", "etapa": "Acabador F1-F4", "temp_forno": 1216.3, "espessura_alvo": 3.0, "espessura": 2.998, "temp_acab": 876.5, "temp_bob": 629.1, "pressao_desc": 172.1, "umidade": 1.18, "forca_kn": 17371, "peso_ent": 24.69, "peso_sai": 24.18, "rendimento": 0.9793, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0076", "data": "2026-03-18", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno A", "aco": "SAE 1008", "etapa": "Resfriamento/Secagem", "temp_forno": 1209.1, "espessura_alvo": 3.0, "espessura": 3.061, "temp_acab": 872.0, "temp_bob": 634.0, "pressao_desc": 186.3, "umidade": 1.11, "forca_kn": 16537, "peso_ent": 21.75, "peso_sai": 21.13, "rendimento": 0.9715, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0077", "data": "2026-03-19", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno B", "aco": "SAE 1008", "etapa": "Acabador F5-F7", "temp_forno": 1207.5, "espessura_alvo": 3.0, "espessura": 3.008, "temp_acab": 860.4, "temp_bob": 639.5, "pressao_desc": 171.8, "umidade": 0.52, "forca_kn": 17877, "peso_ent": 23.11, "peso_sai": 22.55, "rendimento": 0.9758, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0078", "data": "2026-03-20", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno C", "aco": "ASTM A36", "etapa": "Descarepação", "temp_forno": 1213.8, "espessura_alvo": 3.0, "espessura": 3.004, "temp_acab": 848.0, "temp_bob": 615.4, "pressao_desc": 192.4, "umidade": 1.31, "forca_kn": 20146, "peso_ent": 23.82, "peso_sai": 23.42, "rendimento": 0.9832, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0079", "data": "2026-03-21", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno A", "aco": "SAE 1008", "etapa": "Desbaste R1-R2", "temp_forno": 1216.5, "espessura_alvo": 3.0, "espessura": 3.005, "temp_acab": 871.6, "temp_bob": 632.3, "pressao_desc": 177.0, "umidade": 0.94, "forca_kn": 16903, "peso_ent": 22.09, "peso_sai": 21.69, "rendimento": 0.9819, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0080", "data": "2026-03-22", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno B", "aco": "ASTM A36", "etapa": "Desbaste R1-R2", "temp_forno": 1231.0, "espessura_alvo": 3.0, "espessura": 2.984, "temp_acab": 850.5, "temp_bob": 610.5, "pressao_desc": 177.5, "umidade": 0.96, "forca_kn": 19588, "peso_ent": 23.7, "peso_sai": 22.98, "rendimento": 0.9696, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0081", "data": "2026-03-23", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno C", "aco": "SAE 1020", "etapa": "Desbaste R1-R2", "temp_forno": 1212.2, "espessura_alvo": 3.0, "espessura": 3.011, "temp_acab": 874.9, "temp_bob": 617.8, "pressao_desc": 195.1, "umidade": 1.07, "forca_kn": 16574, "peso_ent": 22.5, "peso_sai": 21.78, "rendimento": 0.968, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0082", "data": "2026-03-24", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno A", "aco": "API 5L X60", "etapa": "Forno Reaquecimento", "temp_forno": 1227.3, "espessura_alvo": 3.0, "espessura": 2.976, "temp_acab": 846.7, "temp_bob": 596.8, "pressao_desc": 199.6, "umidade": 1.31, "forca_kn": 22773, "peso_ent": 22.81, "peso_sai": 22.46, "rendimento": 0.9847, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0083", "data": "2026-03-25", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno B", "aco": "API 5L X60", "etapa": "Acabador F5-F7", "temp_forno": 1251.3, "espessura_alvo": 3.0, "espessura": 2.988, "temp_acab": 848.8, "temp_bob": 586.4, "pressao_desc": 181.9, "umidade": 1.29, "forca_kn": 22556, "peso_ent": 22.22, "peso_sai": 21.81, "rendimento": 0.9815, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0084", "data": "2026-03-26", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno C", "aco": "SAE 1008", "etapa": "Acabador F5-F7", "temp_forno": 1223.4, "espessura_alvo": 3.0, "espessura": 3.021, "temp_acab": 859.9, "temp_bob": 632.1, "pressao_desc": 173.8, "umidade": 1.34, "forca_kn": 18579, "peso_ent": 24.1, "peso_sai": 23.72, "rendimento": 0.9842, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0085", "data": "2026-03-27", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno A", "aco": "SAE 1020", "etapa": "Descarepação", "temp_forno": 1220.6, "espessura_alvo": 3.0, "espessura": 2.984, "temp_acab": 858.2, "temp_bob": 627.4, "pressao_desc": 167.7, "umidade": 1.21, "forca_kn": 17963, "peso_ent": 22.4, "peso_sai": 22.0, "rendimento": 0.9821, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0086", "data": "2026-03-28", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno B", "aco": "API 5L X60", "etapa": "Resfriamento/Secagem", "temp_forno": 1241.6, "espessura_alvo": 3.0, "espessura": 3.028, "temp_acab": 845.7, "temp_bob": 608.9, "pressao_desc": 185.6, "umidade": 0.63, "forca_kn": 22774, "peso_ent": 23.99, "peso_sai": 23.54, "rendimento": 0.9812, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0087", "data": "2026-03-29", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno C", "aco": "ASTM A36", "etapa": "Acabador F5-F7", "temp_forno": 1213.4, "espessura_alvo": 3.0, "espessura": 3.054, "temp_acab": 849.8, "temp_bob": 613.9, "pressao_desc": 185.0, "umidade": 1.06, "forca_kn": 20450, "peso_ent": 23.97, "peso_sai": 23.5, "rendimento": 0.9804, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0088", "data": "2026-03-30", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno A", "aco": "SAE 1020", "etapa": "Acabador F5-F7", "temp_forno": 1220.0, "espessura_alvo": 3.0, "espessura": 2.965, "temp_acab": 867.3, "temp_bob": 615.2, "pressao_desc": 185.2, "umidade": 1.16, "forca_kn": 17344, "peso_ent": 23.51, "peso_sai": 22.9, "rendimento": 0.9741, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0089", "data": "2026-03-31", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno B", "aco": "ASTM A36", "etapa": "Acabador F1-F4", "temp_forno": 1221.7, "espessura_alvo": 3.0, "espessura": 2.953, "temp_acab": 855.4, "temp_bob": 616.5, "pressao_desc": 186.8, "umidade": 1.82, "forca_kn": 19846, "peso_ent": 23.27, "peso_sai": 22.77, "rendimento": 0.9785, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0090", "data": "2026-04-01", "mes": "2026-03", "mes_label": "Mar/26", "turno": "Turno C", "aco": "SAE 1020", "etapa": "Resfriamento/Secagem", "temp_forno": 1218.7, "espessura_alvo": 3.0, "espessura": 3.001, "temp_acab": 854.3, "temp_bob": 615.1, "pressao_desc": 186.8, "umidade": 1.06, "forca_kn": 18241, "peso_ent": 24.25, "peso_sai": 23.63, "rendimento": 0.9744, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0091", "data": "2026-04-02", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno A", "aco": "API 5L X60", "etapa": "Descarepação", "temp_forno": 1227.1, "espessura_alvo": 3.0, "espessura": 2.993, "temp_acab": 839.2, "temp_bob": 606.3, "pressao_desc": 201.3, "umidade": 0.79, "forca_kn": 23398, "peso_ent": 23.63, "peso_sai": 23.25, "rendimento": 0.9839, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0092", "data": "2026-04-03", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno B", "aco": "SAE 1008", "etapa": "Resfriamento/Secagem", "temp_forno": 1216.0, "espessura_alvo": 3.0, "espessura": 3.076, "temp_acab": 863.2, "temp_bob": 638.7, "pressao_desc": 164.4, "umidade": 1.47, "forca_kn": 18107, "peso_ent": 21.67, "peso_sai": 21.22, "rendimento": 0.9792, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0093", "data": "2026-04-04", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno C", "aco": "API 5L X60", "etapa": "Resfriamento/Secagem", "temp_forno": 1232.9, "espessura_alvo": 3.0, "espessura": 3.092, "temp_acab": 837.5, "temp_bob": 601.3, "pressao_desc": 183.8, "umidade": 1.46, "forca_kn": 24452, "peso_ent": 23.47, "peso_sai": 21.44, "rendimento": 0.9135, "status": "Não Conforme", "defeito": "Fora de Espessura", "copq": 9487.24}, {"id_bobina": "BOB-2026-0094", "data": "2026-04-05", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno A", "aco": "API 5L X60", "etapa": "Acabador F1-F4", "temp_forno": 1215.9, "espessura_alvo": 3.0, "espessura": 3.02, "temp_acab": 837.6, "temp_bob": 607.1, "pressao_desc": 181.1, "umidade": 1.14, "forca_kn": 25016, "peso_ent": 23.44, "peso_sai": 23.08, "rendimento": 0.9846, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0095", "data": "2026-04-06", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno B", "aco": "SAE 1008", "etapa": "Descarepação", "temp_forno": 1200.8, "espessura_alvo": 3.0, "espessura": 3.023, "temp_acab": 868.3, "temp_bob": 661.6, "pressao_desc": 181.3, "umidade": 1.17, "forca_kn": 18335, "peso_ent": 23.53, "peso_sai": 20.78, "rendimento": 0.8831, "status": "Não Conforme", "defeito": "Ondulação/Planicidade", "copq": 11981.38}, {"id_bobina": "BOB-2026-0096", "data": "2026-04-07", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno C", "aco": "ASTM A36", "etapa": "Desbaste R1-R2", "temp_forno": 1220.6, "espessura_alvo": 3.0, "espessura": 3.025, "temp_acab": 852.8, "temp_bob": 633.5, "pressao_desc": 179.3, "umidade": 1.49, "forca_kn": 20720, "peso_ent": 23.85, "peso_sai": 23.31, "rendimento": 0.9774, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0097", "data": "2026-04-08", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno A", "aco": "API 5L X60", "etapa": "Desbaste R1-R2", "temp_forno": 1231.3, "espessura_alvo": 3.0, "espessura": 3.03, "temp_acab": 838.8, "temp_bob": 597.8, "pressao_desc": 182.1, "umidade": 1.17, "forca_kn": 23833, "peso_ent": 23.17, "peso_sai": 22.65, "rendimento": 0.9776, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0098", "data": "2026-04-09", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno B", "aco": "API 5L X60", "etapa": "Forno Reaquecimento", "temp_forno": 1225.4, "espessura_alvo": 3.0, "espessura": 2.976, "temp_acab": 833.1, "temp_bob": 590.8, "pressao_desc": 192.9, "umidade": 2.24, "forca_kn": 24383, "peso_ent": 24.23, "peso_sai": 21.94, "rendimento": 0.9055, "status": "Não Conforme", "defeito": "Mancha de Umidade/Secagem", "copq": 10092.5}, {"id_bobina": "BOB-2026-0099", "data": "2026-04-10", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno C", "aco": "SAE 1008", "etapa": "Desbaste R1-R2", "temp_forno": 1203.4, "espessura_alvo": 3.0, "espessura": 3.115, "temp_acab": 860.9, "temp_bob": 627.0, "pressao_desc": 176.4, "umidade": 1.63, "forca_kn": 18608, "peso_ent": 22.73, "peso_sai": 22.34, "rendimento": 0.9828, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0100", "data": "2026-04-11", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno A", "aco": "SAE 1008", "etapa": "Resfriamento/Secagem", "temp_forno": 1209.1, "espessura_alvo": 3.0, "espessura": 2.969, "temp_acab": 861.6, "temp_bob": 622.1, "pressao_desc": 181.1, "umidade": 1.64, "forca_kn": 19126, "peso_ent": 24.52, "peso_sai": 24.13, "rendimento": 0.9841, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0101", "data": "2026-04-12", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno B", "aco": "SAE 1008", "etapa": "Desbaste R1-R2", "temp_forno": 1211.1, "espessura_alvo": 3.0, "espessura": 3.04, "temp_acab": 868.9, "temp_bob": 641.3, "pressao_desc": 170.3, "umidade": 1.51, "forca_kn": 18388, "peso_ent": 22.42, "peso_sai": 22.0, "rendimento": 0.9813, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0102", "data": "2026-04-13", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno C", "aco": "SAE 1020", "etapa": "Acabador F5-F7", "temp_forno": 1207.7, "espessura_alvo": 3.0, "espessura": 3.156, "temp_acab": 850.4, "temp_bob": 628.5, "pressao_desc": 190.5, "umidade": 1.5, "forca_kn": 19490, "peso_ent": 22.38, "peso_sai": 20.59, "rendimento": 0.92, "status": "Não Conforme", "defeito": "Fora de Espessura", "copq": 8257.51}, {"id_bobina": "BOB-2026-0103", "data": "2026-04-14", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno A", "aco": "SAE 1008", "etapa": "Desbaste R1-R2", "temp_forno": 1219.1, "espessura_alvo": 3.0, "espessura": 3.018, "temp_acab": 862.1, "temp_bob": 631.6, "pressao_desc": 181.8, "umidade": 1.59, "forca_kn": 20121, "peso_ent": 22.21, "peso_sai": 21.72, "rendimento": 0.9779, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0104", "data": "2026-04-15", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno B", "aco": "SAE 1020", "etapa": "Desbaste R1-R2", "temp_forno": 1211.4, "espessura_alvo": 3.0, "espessura": 3.005, "temp_acab": 849.6, "temp_bob": 626.7, "pressao_desc": 183.4, "umidade": 1.34, "forca_kn": 20087, "peso_ent": 23.54, "peso_sai": 22.92, "rendimento": 0.9737, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0105", "data": "2026-04-16", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno C", "aco": "SAE 1008", "etapa": "Acabador F5-F7", "temp_forno": 1195.9, "espessura_alvo": 3.0, "espessura": 3.034, "temp_acab": 860.1, "temp_bob": 646.4, "pressao_desc": 179.3, "umidade": 1.73, "forca_kn": 19303, "peso_ent": 23.11, "peso_sai": 22.5, "rendimento": 0.9736, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0106", "data": "2026-04-17", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno A", "aco": "SAE 1008", "etapa": "Desbaste R1-R2", "temp_forno": 1215.1, "espessura_alvo": 3.0, "espessura": 3.012, "temp_acab": 865.9, "temp_bob": 632.9, "pressao_desc": 178.1, "umidade": 1.54, "forca_kn": 19218, "peso_ent": 22.58, "peso_sai": 22.24, "rendimento": 0.9849, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0107", "data": "2026-04-18", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno B", "aco": "ASTM A36", "etapa": "Descarepação", "temp_forno": 1210.5, "espessura_alvo": 3.0, "espessura": 3.052, "temp_acab": 840.8, "temp_bob": 619.5, "pressao_desc": 179.7, "umidade": 2.42, "forca_kn": 21847, "peso_ent": 24.54, "peso_sai": 21.45, "rendimento": 0.8741, "status": "Não Conforme", "defeito": "Mancha de Umidade/Secagem", "copq": 12772.49}, {"id_bobina": "BOB-2026-0108", "data": "2026-04-19", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno C", "aco": "ASTM A36", "etapa": "Acabador F5-F7", "temp_forno": 1193.4, "espessura_alvo": 3.0, "espessura": 3.016, "temp_acab": 848.5, "temp_bob": 625.8, "pressao_desc": 184.7, "umidade": 1.52, "forca_kn": 20333, "peso_ent": 24.25, "peso_sai": 21.11, "rendimento": 0.8705, "status": "Não Conforme", "defeito": "Trinca de Borda / Térmica", "copq": 12318.57}, {"id_bobina": "BOB-2026-0109", "data": "2026-04-20", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno A", "aco": "API 5L X60", "etapa": "Descarepação", "temp_forno": 1221.2, "espessura_alvo": 3.0, "espessura": 2.993, "temp_acab": 837.7, "temp_bob": 608.3, "pressao_desc": 192.7, "umidade": 1.11, "forca_kn": 24599, "peso_ent": 21.88, "peso_sai": 21.36, "rendimento": 0.9762, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0110", "data": "2026-04-21", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno B", "aco": "API 5L X60", "etapa": "Desbaste R1-R2", "temp_forno": 1236.8, "espessura_alvo": 3.0, "espessura": 3.006, "temp_acab": 835.2, "temp_bob": 606.6, "pressao_desc": 190.5, "umidade": 1.07, "forca_kn": 24805, "peso_ent": 23.49, "peso_sai": 22.83, "rendimento": 0.9719, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0111", "data": "2026-04-22", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno C", "aco": "ASTM A36", "etapa": "Descarepação", "temp_forno": 1220.3, "espessura_alvo": 3.0, "espessura": 2.991, "temp_acab": 854.1, "temp_bob": 607.3, "pressao_desc": 152.2, "umidade": 0.97, "forca_kn": 20005, "peso_ent": 24.35, "peso_sai": 21.67, "rendimento": 0.8899, "status": "Não Conforme", "defeito": "Carepa Incrustada", "copq": 10744.24}, {"id_bobina": "BOB-2026-0112", "data": "2026-04-23", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno A", "aco": "SAE 1008", "etapa": "Acabador F1-F4", "temp_forno": 1196.1, "espessura_alvo": 3.0, "espessura": 3.007, "temp_acab": 865.8, "temp_bob": 642.5, "pressao_desc": 172.5, "umidade": 1.48, "forca_kn": 19454, "peso_ent": 21.69, "peso_sai": 21.06, "rendimento": 0.971, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0113", "data": "2026-04-24", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno B", "aco": "SAE 1008", "etapa": "Resfriamento/Secagem", "temp_forno": 1210.4, "espessura_alvo": 3.0, "espessura": 2.978, "temp_acab": 858.9, "temp_bob": 634.1, "pressao_desc": 171.3, "umidade": 0.98, "forca_kn": 20031, "peso_ent": 24.17, "peso_sai": 23.54, "rendimento": 0.9739, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0114", "data": "2026-04-25", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno C", "aco": "SAE 1020", "etapa": "Acabador F1-F4", "temp_forno": 1204.0, "espessura_alvo": 3.0, "espessura": 3.147, "temp_acab": 858.9, "temp_bob": 634.6, "pressao_desc": 182.6, "umidade": 1.12, "forca_kn": 19080, "peso_ent": 23.63, "peso_sai": 21.96, "rendimento": 0.9293, "status": "Não Conforme", "defeito": "Fora de Espessura", "copq": 7831.91}, {"id_bobina": "BOB-2026-0115", "data": "2026-04-26", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno A", "aco": "API 5L X60", "etapa": "Acabador F1-F4", "temp_forno": 1223.5, "espessura_alvo": 3.0, "espessura": 2.995, "temp_acab": 846.9, "temp_bob": 601.0, "pressao_desc": 178.8, "umidade": 1.29, "forca_kn": 24114, "peso_ent": 22.6, "peso_sai": 22.13, "rendimento": 0.9792, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0116", "data": "2026-04-27", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno B", "aco": "ASTM A36", "etapa": "Desbaste R1-R2", "temp_forno": 1222.4, "espessura_alvo": 3.0, "espessura": 3.015, "temp_acab": 865.3, "temp_bob": 629.0, "pressao_desc": 183.5, "umidade": 1.26, "forca_kn": 19595, "peso_ent": 23.69, "peso_sai": 22.97, "rendimento": 0.9696, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0117", "data": "2026-04-28", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno C", "aco": "SAE 1008", "etapa": "Acabador F5-F7", "temp_forno": 1201.9, "espessura_alvo": 3.0, "espessura": 3.015, "temp_acab": 862.4, "temp_bob": 631.6, "pressao_desc": 171.8, "umidade": 1.22, "forca_kn": 19118, "peso_ent": 23.82, "peso_sai": 23.08, "rendimento": 0.9689, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0118", "data": "2026-04-29", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno A", "aco": "API 5L X60", "etapa": "Resfriamento/Secagem", "temp_forno": 1232.5, "espessura_alvo": 3.0, "espessura": 3.058, "temp_acab": 849.0, "temp_bob": 603.1, "pressao_desc": 182.5, "umidade": 1.23, "forca_kn": 24411, "peso_ent": 22.63, "peso_sai": 22.0, "rendimento": 0.9722, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0119", "data": "2026-04-30", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno B", "aco": "SAE 1008", "etapa": "Resfriamento/Secagem", "temp_forno": 1207.5, "espessura_alvo": 3.0, "espessura": 3.039, "temp_acab": 845.0, "temp_bob": 626.2, "pressao_desc": 164.2, "umidade": 1.12, "forca_kn": 20383, "peso_ent": 22.01, "peso_sai": 21.61, "rendimento": 0.9818, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0120", "data": "2026-05-01", "mes": "2026-04", "mes_label": "Abr/26", "turno": "Turno C", "aco": "ASTM A36", "etapa": "Acabador F5-F7", "temp_forno": 1212.2, "espessura_alvo": 3.0, "espessura": 3.075, "temp_acab": 846.7, "temp_bob": 626.1, "pressao_desc": 178.9, "umidade": 1.55, "forca_kn": 19839, "peso_ent": 23.51, "peso_sai": 22.86, "rendimento": 0.9724, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0121", "data": "2026-05-02", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno A", "aco": "API 5L X60", "etapa": "Descarepação", "temp_forno": 1236.3, "espessura_alvo": 3.0, "espessura": 3.103, "temp_acab": 847.9, "temp_bob": 584.8, "pressao_desc": 189.3, "umidade": 1.35, "forca_kn": 22818, "peso_ent": 24.04, "peso_sai": 21.15, "rendimento": 0.8798, "status": "Não Conforme", "defeito": "Fora de Espessura", "copq": 11957.78}, {"id_bobina": "BOB-2026-0122", "data": "2026-05-03", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno B", "aco": "SAE 1020", "etapa": "Descarepação", "temp_forno": 1211.5, "espessura_alvo": 3.0, "espessura": 3.03, "temp_acab": 866.4, "temp_bob": 626.6, "pressao_desc": 166.6, "umidade": 1.32, "forca_kn": 18453, "peso_ent": 24.58, "peso_sai": 23.91, "rendimento": 0.9727, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0123", "data": "2026-05-04", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno C", "aco": "SAE 1020", "etapa": "Descarepação", "temp_forno": 1218.8, "espessura_alvo": 3.0, "espessura": 3.041, "temp_acab": 854.6, "temp_bob": 627.7, "pressao_desc": 170.1, "umidade": 2.44, "forca_kn": 19953, "peso_ent": 24.57, "peso_sai": 22.22, "rendimento": 0.9044, "status": "Não Conforme", "defeito": "Mancha de Umidade/Secagem", "copq": 9875.39}, {"id_bobina": "BOB-2026-0124", "data": "2026-05-05", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno A", "aco": "SAE 1020", "etapa": "Desbaste R1-R2", "temp_forno": 1200.8, "espessura_alvo": 3.0, "espessura": 3.037, "temp_acab": 858.4, "temp_bob": 623.6, "pressao_desc": 171.3, "umidade": 1.48, "forca_kn": 18694, "peso_ent": 21.98, "peso_sai": 21.64, "rendimento": 0.9845, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0125", "data": "2026-05-06", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno B", "aco": "API 5L X60", "etapa": "Acabador F1-F4", "temp_forno": 1241.2, "espessura_alvo": 3.0, "espessura": 2.965, "temp_acab": 839.0, "temp_bob": 601.9, "pressao_desc": 179.8, "umidade": 1.27, "forca_kn": 24233, "peso_ent": 24.6, "peso_sai": 23.98, "rendimento": 0.9748, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0126", "data": "2026-05-07", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno C", "aco": "SAE 1020", "etapa": "Acabador F5-F7", "temp_forno": 1219.2, "espessura_alvo": 3.0, "espessura": 3.032, "temp_acab": 863.9, "temp_bob": 625.7, "pressao_desc": 170.9, "umidade": 1.88, "forca_kn": 18499, "peso_ent": 24.26, "peso_sai": 23.69, "rendimento": 0.9765, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0127", "data": "2026-05-08", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno A", "aco": "SAE 1020", "etapa": "Acabador F5-F7", "temp_forno": 1204.4, "espessura_alvo": 3.0, "espessura": 2.891, "temp_acab": 850.4, "temp_bob": 629.3, "pressao_desc": 178.9, "umidade": 1.39, "forca_kn": 19799, "peso_ent": 24.72, "peso_sai": 24.32, "rendimento": 0.9838, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0128", "data": "2026-05-09", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno B", "aco": "SAE 1020", "etapa": "Acabador F1-F4", "temp_forno": 1212.3, "espessura_alvo": 3.0, "espessura": 3.058, "temp_acab": 858.8, "temp_bob": 618.7, "pressao_desc": 161.0, "umidade": 1.55, "forca_kn": 18011, "peso_ent": 22.34, "peso_sai": 22.0, "rendimento": 0.9848, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0129", "data": "2026-05-10", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno C", "aco": "API 5L X60", "etapa": "Desbaste R1-R2", "temp_forno": 1233.9, "espessura_alvo": 3.0, "espessura": 2.983, "temp_acab": 846.0, "temp_bob": 588.4, "pressao_desc": 152.0, "umidade": 1.35, "forca_kn": 23630, "peso_ent": 24.07, "peso_sai": 21.68, "rendimento": 0.9007, "status": "Não Conforme", "defeito": "Carepa Incrustada", "copq": 10408.01}, {"id_bobina": "BOB-2026-0130", "data": "2026-05-11", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno A", "aco": "ASTM A36", "etapa": "Resfriamento/Secagem", "temp_forno": 1220.7, "espessura_alvo": 3.0, "espessura": 3.07, "temp_acab": 857.7, "temp_bob": 609.2, "pressao_desc": 178.5, "umidade": 1.38, "forca_kn": 20238, "peso_ent": 21.64, "peso_sai": 20.97, "rendimento": 0.969, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0131", "data": "2026-05-12", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno B", "aco": "SAE 1020", "etapa": "Resfriamento/Secagem", "temp_forno": 1209.5, "espessura_alvo": 3.0, "espessura": 3.008, "temp_acab": 858.7, "temp_bob": 620.3, "pressao_desc": 181.0, "umidade": 1.12, "forca_kn": 19434, "peso_ent": 21.91, "peso_sai": 21.44, "rendimento": 0.9785, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0132", "data": "2026-05-13", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno C", "aco": "API 5L X60", "etapa": "Acabador F5-F7", "temp_forno": 1230.0, "espessura_alvo": 3.0, "espessura": 3.057, "temp_acab": 840.3, "temp_bob": 632.3, "pressao_desc": 166.4, "umidade": 1.34, "forca_kn": 24065, "peso_ent": 23.21, "peso_sai": 20.39, "rendimento": 0.8785, "status": "Não Conforme", "defeito": "Carepa Incrustada", "copq": 11997.21}, {"id_bobina": "BOB-2026-0133", "data": "2026-05-14", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno A", "aco": "SAE 1008", "etapa": "Acabador F5-F7", "temp_forno": 1214.1, "espessura_alvo": 3.0, "espessura": 2.977, "temp_acab": 865.0, "temp_bob": 632.7, "pressao_desc": 163.0, "umidade": 1.27, "forca_kn": 18562, "peso_ent": 23.78, "peso_sai": 23.28, "rendimento": 0.979, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0134", "data": "2026-05-15", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno B", "aco": "SAE 1008", "etapa": "Resfriamento/Secagem", "temp_forno": 1179.2, "espessura_alvo": 3.0, "espessura": 2.943, "temp_acab": 873.2, "temp_bob": 626.9, "pressao_desc": 169.8, "umidade": 2.04, "forca_kn": 18155, "peso_ent": 23.6, "peso_sai": 21.42, "rendimento": 0.9076, "status": "Não Conforme", "defeito": "Mancha de Umidade/Secagem", "copq": 9789.42}, {"id_bobina": "BOB-2026-0135", "data": "2026-05-16", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno C", "aco": "ASTM A36", "etapa": "Resfriamento/Secagem", "temp_forno": 1231.4, "espessura_alvo": 3.0, "espessura": 3.067, "temp_acab": 856.9, "temp_bob": 613.1, "pressao_desc": 178.9, "umidade": 2.21, "forca_kn": 19721, "peso_ent": 23.5, "peso_sai": 20.83, "rendimento": 0.8864, "status": "Não Conforme", "defeito": "Mancha de Umidade/Secagem", "copq": 11745.47}, {"id_bobina": "BOB-2026-0136", "data": "2026-05-17", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno A", "aco": "SAE 1020", "etapa": "Acabador F5-F7", "temp_forno": 1221.5, "espessura_alvo": 3.0, "espessura": 2.978, "temp_acab": 858.5, "temp_bob": 616.6, "pressao_desc": 172.5, "umidade": 1.59, "forca_kn": 19398, "peso_ent": 23.93, "peso_sai": 23.37, "rendimento": 0.9766, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0137", "data": "2026-05-18", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno B", "aco": "SAE 1020", "etapa": "Acabador F5-F7", "temp_forno": 1214.6, "espessura_alvo": 3.0, "espessura": 3.042, "temp_acab": 842.2, "temp_bob": 633.0, "pressao_desc": 186.0, "umidade": 1.26, "forca_kn": 20425, "peso_ent": 24.31, "peso_sai": 23.76, "rendimento": 0.9774, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0138", "data": "2026-05-19", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno C", "aco": "API 5L X60", "etapa": "Acabador F1-F4", "temp_forno": 1235.2, "espessura_alvo": 3.0, "espessura": 2.974, "temp_acab": 849.5, "temp_bob": 594.4, "pressao_desc": 175.6, "umidade": 1.06, "forca_kn": 23039, "peso_ent": 22.49, "peso_sai": 22.09, "rendimento": 0.9822, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0139", "data": "2026-05-20", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno A", "aco": "ASTM A36", "etapa": "Acabador F5-F7", "temp_forno": 1228.3, "espessura_alvo": 3.0, "espessura": 3.044, "temp_acab": 858.4, "temp_bob": 635.6, "pressao_desc": 170.1, "umidade": 1.38, "forca_kn": 19585, "peso_ent": 23.39, "peso_sai": 22.85, "rendimento": 0.9769, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0140", "data": "2026-05-21", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno B", "aco": "API 5L X60", "etapa": "Descarepação", "temp_forno": 1235.3, "espessura_alvo": 3.0, "espessura": 3.025, "temp_acab": 843.7, "temp_bob": 590.8, "pressao_desc": 174.2, "umidade": 1.46, "forca_kn": 23795, "peso_ent": 22.85, "peso_sai": 22.28, "rendimento": 0.9751, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0141", "data": "2026-05-22", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno C", "aco": "SAE 1008", "etapa": "Desbaste R1-R2", "temp_forno": 1217.5, "espessura_alvo": 3.0, "espessura": 3.048, "temp_acab": 843.0, "temp_bob": 629.6, "pressao_desc": 164.3, "umidade": 1.55, "forca_kn": 20043, "peso_ent": 24.24, "peso_sai": 21.75, "rendimento": 0.8973, "status": "Não Conforme", "defeito": "Trinca de Borda / Térmica", "copq": 10259.36}, {"id_bobina": "BOB-2026-0142", "data": "2026-05-23", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno A", "aco": "SAE 1008", "etapa": "Resfriamento/Secagem", "temp_forno": 1209.7, "espessura_alvo": 3.0, "espessura": 3.028, "temp_acab": 878.4, "temp_bob": 624.2, "pressao_desc": 171.1, "umidade": 1.36, "forca_kn": 17890, "peso_ent": 24.66, "peso_sai": 24.18, "rendimento": 0.9805, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0143", "data": "2026-05-24", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno B", "aco": "ASTM A36", "etapa": "Acabador F5-F7", "temp_forno": 1233.9, "espessura_alvo": 3.0, "espessura": 3.042, "temp_acab": 851.0, "temp_bob": 609.8, "pressao_desc": 182.1, "umidade": 1.49, "forca_kn": 21165, "peso_ent": 24.55, "peso_sai": 24.16, "rendimento": 0.9841, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0144", "data": "2026-05-25", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno C", "aco": "API 5L X60", "etapa": "Forno Reaquecimento", "temp_forno": 1231.1, "espessura_alvo": 3.0, "espessura": 3.086, "temp_acab": 841.0, "temp_bob": 599.5, "pressao_desc": 179.4, "umidade": 2.3, "forca_kn": 23893, "peso_ent": 24.43, "peso_sai": 21.88, "rendimento": 0.8956, "status": "Não Conforme", "defeito": "Mancha de Umidade/Secagem", "copq": 10914.48}, {"id_bobina": "BOB-2026-0145", "data": "2026-05-26", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno A", "aco": "SAE 1008", "etapa": "Descarepação", "temp_forno": 1212.7, "espessura_alvo": 3.0, "espessura": 2.983, "temp_acab": 857.5, "temp_bob": 633.2, "pressao_desc": 172.9, "umidade": 1.52, "forca_kn": 19250, "peso_ent": 21.97, "peso_sai": 21.32, "rendimento": 0.9704, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0146", "data": "2026-05-27", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno B", "aco": "SAE 1008", "etapa": "Resfriamento/Secagem", "temp_forno": 1211.5, "espessura_alvo": 3.0, "espessura": 2.996, "temp_acab": 870.0, "temp_bob": 630.6, "pressao_desc": 171.1, "umidade": 1.09, "forca_kn": 18764, "peso_ent": 21.9, "peso_sai": 21.4, "rendimento": 0.9772, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0147", "data": "2026-05-28", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno C", "aco": "SAE 1008", "etapa": "Forno Reaquecimento", "temp_forno": 1224.1, "espessura_alvo": 3.0, "espessura": 3.008, "temp_acab": 856.0, "temp_bob": 639.1, "pressao_desc": 161.0, "umidade": 1.9, "forca_kn": 20615, "peso_ent": 22.13, "peso_sai": 21.74, "rendimento": 0.9824, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0148", "data": "2026-05-29", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno A", "aco": "API 5L X60", "etapa": "Acabador F1-F4", "temp_forno": 1230.2, "espessura_alvo": 3.0, "espessura": 3.044, "temp_acab": 839.3, "temp_bob": 606.1, "pressao_desc": 152.4, "umidade": 1.36, "forca_kn": 24244, "peso_ent": 21.66, "peso_sai": 19.78, "rendimento": 0.9132, "status": "Não Conforme", "defeito": "Carepa Incrustada", "copq": 8444.77}, {"id_bobina": "BOB-2026-0149", "data": "2026-05-30", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno B", "aco": "API 5L X60", "etapa": "Acabador F5-F7", "temp_forno": 1234.8, "espessura_alvo": 3.0, "espessura": 3.02, "temp_acab": 847.3, "temp_bob": 602.4, "pressao_desc": 186.4, "umidade": 1.21, "forca_kn": 23252, "peso_ent": 21.67, "peso_sai": 21.14, "rendimento": 0.9755, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0150", "data": "2026-05-31", "mes": "2026-05", "mes_label": "Mai/26", "turno": "Turno C", "aco": "SAE 1020", "etapa": "Desbaste R1-R2", "temp_forno": 1216.3, "espessura_alvo": 3.0, "espessura": 3.002, "temp_acab": 864.3, "temp_bob": 612.2, "pressao_desc": 166.4, "umidade": 1.4, "forca_kn": 18092, "peso_ent": 21.92, "peso_sai": 21.56, "rendimento": 0.9836, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0151", "data": "2026-06-01", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno A", "aco": "SAE 1020", "etapa": "Resfriamento/Secagem", "temp_forno": 1208.3, "espessura_alvo": 3.0, "espessura": 2.988, "temp_acab": 863.0, "temp_bob": 632.7, "pressao_desc": 181.0, "umidade": 1.04, "forca_kn": 18713, "peso_ent": 24.15, "peso_sai": 23.57, "rendimento": 0.976, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0152", "data": "2026-06-02", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno B", "aco": "SAE 1008", "etapa": "Resfriamento/Secagem", "temp_forno": 1212.9, "espessura_alvo": 3.0, "espessura": 3.05, "temp_acab": 875.7, "temp_bob": 627.0, "pressao_desc": 166.1, "umidade": 1.32, "forca_kn": 16515, "peso_ent": 23.46, "peso_sai": 22.91, "rendimento": 0.9766, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0153", "data": "2026-06-03", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno C", "aco": "SAE 1020", "etapa": "Acabador F1-F4", "temp_forno": 1207.1, "espessura_alvo": 3.0, "espessura": 3.0, "temp_acab": 863.0, "temp_bob": 625.7, "pressao_desc": 184.1, "umidade": 1.45, "forca_kn": 17520, "peso_ent": 24.38, "peso_sai": 23.75, "rendimento": 0.9742, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0154", "data": "2026-06-04", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno A", "aco": "ASTM A36", "etapa": "Descarepação", "temp_forno": 1240.0, "espessura_alvo": 3.0, "espessura": 2.949, "temp_acab": 846.3, "temp_bob": 610.4, "pressao_desc": 188.7, "umidade": 0.97, "forca_kn": 20615, "peso_ent": 23.23, "peso_sai": 22.6, "rendimento": 0.9729, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0155", "data": "2026-06-05", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno B", "aco": "ASTM A36", "etapa": "Desbaste R1-R2", "temp_forno": 1227.4, "espessura_alvo": 3.0, "espessura": 2.977, "temp_acab": 847.8, "temp_bob": 610.1, "pressao_desc": 188.2, "umidade": 1.14, "forca_kn": 19816, "peso_ent": 22.17, "peso_sai": 21.65, "rendimento": 0.9765, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0156", "data": "2026-06-06", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno C", "aco": "ASTM A36", "etapa": "Acabador F1-F4", "temp_forno": 1228.8, "espessura_alvo": 3.0, "espessura": 3.047, "temp_acab": 848.6, "temp_bob": 612.6, "pressao_desc": 161.6, "umidade": 0.93, "forca_kn": 19520, "peso_ent": 23.08, "peso_sai": 20.93, "rendimento": 0.9068, "status": "Não Conforme", "defeito": "Carepa Incrustada", "copq": 9883.69}, {"id_bobina": "BOB-2026-0157", "data": "2026-06-07", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno A", "aco": "SAE 1020", "etapa": "Acabador F1-F4", "temp_forno": 1204.2, "espessura_alvo": 3.0, "espessura": 2.985, "temp_acab": 863.0, "temp_bob": 617.0, "pressao_desc": 175.4, "umidade": 1.16, "forca_kn": 16615, "peso_ent": 22.42, "peso_sai": 21.97, "rendimento": 0.9799, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0158", "data": "2026-06-08", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno B", "aco": "API 5L X60", "etapa": "Resfriamento/Secagem", "temp_forno": 1236.9, "espessura_alvo": 3.0, "espessura": 3.007, "temp_acab": 836.8, "temp_bob": 596.9, "pressao_desc": 180.1, "umidade": 0.69, "forca_kn": 23663, "peso_ent": 24.58, "peso_sai": 23.91, "rendimento": 0.9727, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0159", "data": "2026-06-09", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno C", "aco": "SAE 1008", "etapa": "Acabador F5-F7", "temp_forno": 1194.6, "espessura_alvo": 3.0, "espessura": 2.996, "temp_acab": 857.1, "temp_bob": 634.1, "pressao_desc": 171.5, "umidade": 1.28, "forca_kn": 20202, "peso_ent": 21.76, "peso_sai": 21.09, "rendimento": 0.9692, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0160", "data": "2026-06-10", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno A", "aco": "ASTM A36", "etapa": "Acabador F5-F7", "temp_forno": 1229.9, "espessura_alvo": 3.0, "espessura": 3.014, "temp_acab": 866.5, "temp_bob": 613.8, "pressao_desc": 181.6, "umidade": 1.36, "forca_kn": 18755, "peso_ent": 23.94, "peso_sai": 23.48, "rendimento": 0.9808, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0161", "data": "2026-06-11", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno B", "aco": "SAE 1008", "etapa": "Resfriamento/Secagem", "temp_forno": 1210.8, "espessura_alvo": 3.0, "espessura": 3.024, "temp_acab": 869.3, "temp_bob": 633.8, "pressao_desc": 176.6, "umidade": 0.74, "forca_kn": 18664, "peso_ent": 24.73, "peso_sai": 24.29, "rendimento": 0.9822, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0162", "data": "2026-06-12", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno C", "aco": "ASTM A36", "etapa": "Resfriamento/Secagem", "temp_forno": 1239.7, "espessura_alvo": 3.0, "espessura": 2.966, "temp_acab": 859.9, "temp_bob": 615.2, "pressao_desc": 181.5, "umidade": 1.01, "forca_kn": 19312, "peso_ent": 24.04, "peso_sai": 23.41, "rendimento": 0.9738, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0163", "data": "2026-06-13", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno A", "aco": "SAE 1008", "etapa": "Acabador F5-F7", "temp_forno": 1211.2, "espessura_alvo": 3.0, "espessura": 2.992, "temp_acab": 870.4, "temp_bob": 626.5, "pressao_desc": 162.7, "umidade": 1.39, "forca_kn": 18650, "peso_ent": 24.1, "peso_sai": 23.66, "rendimento": 0.9817, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0164", "data": "2026-06-14", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno B", "aco": "ASTM A36", "etapa": "Resfriamento/Secagem", "temp_forno": 1228.2, "espessura_alvo": 3.0, "espessura": 2.998, "temp_acab": 857.3, "temp_bob": 612.1, "pressao_desc": 187.0, "umidade": 1.36, "forca_kn": 19177, "peso_ent": 23.0, "peso_sai": 22.4, "rendimento": 0.9739, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0165", "data": "2026-06-15", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno C", "aco": "SAE 1020", "etapa": "Resfriamento/Secagem", "temp_forno": 1220.9, "espessura_alvo": 3.0, "espessura": 3.045, "temp_acab": 860.0, "temp_bob": 638.0, "pressao_desc": 188.8, "umidade": 1.07, "forca_kn": 17706, "peso_ent": 21.55, "peso_sai": 21.1, "rendimento": 0.9791, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0166", "data": "2026-06-16", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno A", "aco": "SAE 1008", "etapa": "Acabador F5-F7", "temp_forno": 1200.4, "espessura_alvo": 3.0, "espessura": 3.016, "temp_acab": 869.8, "temp_bob": 625.3, "pressao_desc": 170.0, "umidade": 0.91, "forca_kn": 17947, "peso_ent": 22.82, "peso_sai": 22.44, "rendimento": 0.9833, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0167", "data": "2026-06-17", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno B", "aco": "API 5L X60", "etapa": "Acabador F1-F4", "temp_forno": 1235.8, "espessura_alvo": 3.0, "espessura": 2.998, "temp_acab": 840.7, "temp_bob": 605.2, "pressao_desc": 193.5, "umidade": 0.93, "forca_kn": 22619, "peso_ent": 22.36, "peso_sai": 21.89, "rendimento": 0.979, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0168", "data": "2026-06-18", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno C", "aco": "SAE 1008", "etapa": "Acabador F5-F7", "temp_forno": 1205.2, "espessura_alvo": 3.0, "espessura": 2.995, "temp_acab": 864.5, "temp_bob": 623.6, "pressao_desc": 183.1, "umidade": 0.76, "forca_kn": 17670, "peso_ent": 23.78, "peso_sai": 23.17, "rendimento": 0.9743, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0169", "data": "2026-06-19", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno A", "aco": "API 5L X60", "etapa": "Desbaste R1-R2", "temp_forno": 1238.4, "espessura_alvo": 3.0, "espessura": 3.084, "temp_acab": 839.7, "temp_bob": 601.1, "pressao_desc": 187.6, "umidade": 1.18, "forca_kn": 22962, "peso_ent": 24.0, "peso_sai": 23.31, "rendimento": 0.9712, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0170", "data": "2026-06-20", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno B", "aco": "API 5L X60", "etapa": "Acabador F5-F7", "temp_forno": 1219.2, "espessura_alvo": 3.0, "espessura": 2.981, "temp_acab": 834.2, "temp_bob": 602.0, "pressao_desc": 182.2, "umidade": 0.66, "forca_kn": 23739, "peso_ent": 24.53, "peso_sai": 24.12, "rendimento": 0.9833, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0171", "data": "2026-06-21", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno C", "aco": "API 5L X60", "etapa": "Resfriamento/Secagem", "temp_forno": 1237.8, "espessura_alvo": 3.0, "espessura": 3.055, "temp_acab": 851.3, "temp_bob": 612.1, "pressao_desc": 191.3, "umidade": 0.77, "forca_kn": 22077, "peso_ent": 24.47, "peso_sai": 23.92, "rendimento": 0.9775, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0172", "data": "2026-06-22", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno A", "aco": "SAE 1008", "etapa": "Descarepação", "temp_forno": 1201.5, "espessura_alvo": 3.0, "espessura": 2.962, "temp_acab": 866.5, "temp_bob": 620.0, "pressao_desc": 174.5, "umidade": 0.97, "forca_kn": 18159, "peso_ent": 22.34, "peso_sai": 22.0, "rendimento": 0.9848, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0173", "data": "2026-06-23", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno B", "aco": "SAE 1008", "etapa": "Forno Reaquecimento", "temp_forno": 1199.7, "espessura_alvo": 3.0, "espessura": 3.024, "temp_acab": 860.5, "temp_bob": 629.4, "pressao_desc": 163.8, "umidade": 1.65, "forca_kn": 18206, "peso_ent": 22.09, "peso_sai": 21.71, "rendimento": 0.9828, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0174", "data": "2026-06-24", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno C", "aco": "ASTM A36", "etapa": "Acabador F5-F7", "temp_forno": 1226.1, "espessura_alvo": 3.0, "espessura": 3.047, "temp_acab": 854.1, "temp_bob": 621.1, "pressao_desc": 187.2, "umidade": 1.04, "forca_kn": 19434, "peso_ent": 21.76, "peso_sai": 21.08, "rendimento": 0.9687, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0175", "data": "2026-06-25", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno A", "aco": "API 5L X60", "etapa": "Descarepação", "temp_forno": 1237.4, "espessura_alvo": 3.0, "espessura": 2.987, "temp_acab": 851.2, "temp_bob": 599.7, "pressao_desc": 200.3, "umidade": 1.41, "forca_kn": 22655, "peso_ent": 24.73, "peso_sai": 24.16, "rendimento": 0.977, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0176", "data": "2026-06-26", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno B", "aco": "ASTM A36", "etapa": "Acabador F1-F4", "temp_forno": 1214.1, "espessura_alvo": 3.0, "espessura": 2.982, "temp_acab": 855.1, "temp_bob": 610.9, "pressao_desc": 186.8, "umidade": 1.08, "forca_kn": 20573, "peso_ent": 24.03, "peso_sai": 23.66, "rendimento": 0.9846, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0177", "data": "2026-06-27", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno C", "aco": "ASTM A36", "etapa": "Acabador F5-F7", "temp_forno": 1239.5, "espessura_alvo": 3.0, "espessura": 2.987, "temp_acab": 858.7, "temp_bob": 617.7, "pressao_desc": 178.2, "umidade": 0.99, "forca_kn": 18752, "peso_ent": 22.31, "peso_sai": 21.96, "rendimento": 0.9843, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0178", "data": "2026-06-28", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno A", "aco": "SAE 1020", "etapa": "Acabador F1-F4", "temp_forno": 1201.6, "espessura_alvo": 3.0, "espessura": 3.002, "temp_acab": 847.0, "temp_bob": 639.5, "pressao_desc": 181.4, "umidade": 1.69, "forca_kn": 20588, "peso_ent": 23.4, "peso_sai": 22.82, "rendimento": 0.9752, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0179", "data": "2026-06-29", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno B", "aco": "ASTM A36", "etapa": "Resfriamento/Secagem", "temp_forno": 1226.3, "espessura_alvo": 3.0, "espessura": 3.069, "temp_acab": 862.1, "temp_bob": 614.2, "pressao_desc": 184.6, "umidade": 0.89, "forca_kn": 18273, "peso_ent": 23.93, "peso_sai": 23.5, "rendimento": 0.982, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}, {"id_bobina": "BOB-2026-0180", "data": "2026-06-30", "mes": "2026-06", "mes_label": "Jun/26", "turno": "Turno C", "aco": "ASTM A36", "etapa": "Acabador F1-F4", "temp_forno": 1221.5, "espessura_alvo": 3.0, "espessura": 3.045, "temp_acab": 855.6, "temp_bob": 610.6, "pressao_desc": 172.5, "umidade": 1.03, "forca_kn": 19420, "peso_ent": 22.85, "peso_sai": 22.39, "rendimento": 0.9799, "status": "Conforme", "defeito": "Sem Defeito", "copq": 0.0}], "laminadores": [{"id": "FORNO-01", "nome": "Forno de Reaquecimento #1", "tipo": "Forno Reaquecimento", "forca_cap_kn": 0, "forca_media_kn": 0, "desgaste_mm": 0.0, "limite_mm": 0.0, "disp": 0.952, "oee": 0.878, "mtbf_h": 182, "mttr_h": 2.9, "status": "Normal"}, {"id": "DESC-01", "nome": "Descarepador Primário/Sec.", "tipo": "Descarepação", "forca_cap_kn": 0, "forca_media_kn": 0, "desgaste_mm": 0.18, "limite_mm": 0.3, "disp": 0.942, "oee": 0.865, "mtbf_h": 148, "mttr_h": 3.2, "status": "Atenção"}, {"id": "LAM-R1", "nome": "Laminador Desbastador R1", "tipo": "Desbaste", "forca_cap_kn": 38000, "forca_media_kn": 29400, "desgaste_mm": 0.42, "limite_mm": 0.8, "disp": 0.968, "oee": 0.902, "mtbf_h": 215, "mttr_h": 2.4, "status": "Normal"}, {"id": "LAM-R2", "nome": "Laminador Desbastador R2", "tipo": "Desbaste", "forca_cap_kn": 36000, "forca_media_kn": 27800, "desgaste_mm": 0.51, "limite_mm": 0.8, "disp": 0.961, "oee": 0.894, "mtbf_h": 198, "mttr_h": 2.7, "status": "Normal"}, {"id": "LAM-F1", "nome": "Cadeira Acabadora F1", "tipo": "Acabador", "forca_cap_kn": 32000, "forca_media_kn": 25100, "desgaste_mm": 0.34, "limite_mm": 0.6, "disp": 0.972, "oee": 0.91, "mtbf_h": 230, "mttr_h": 2.1, "status": "Normal"}, {"id": "LAM-F2", "nome": "Cadeira Acabadora F2", "tipo": "Acabador", "forca_cap_kn": 30000, "forca_media_kn": 23600, "desgaste_mm": 0.38, "limite_mm": 0.6, "disp": 0.965, "oee": 0.901, "mtbf_h": 212, "mttr_h": 2.3, "status": "Normal"}, {"id": "LAM-F3", "nome": "Cadeira Acabadora F3", "tipo": "Acabador", "forca_cap_kn": 28000, "forca_media_kn": 21400, "desgaste_mm": 0.41, "limite_mm": 0.6, "disp": 0.958, "oee": 0.889, "mtbf_h": 185, "mttr_h": 2.8, "status": "Normal"}, {"id": "LAM-F4", "nome": "Cadeira Acabadora F4", "tipo": "Acabador", "forca_cap_kn": 26000, "forca_media_kn": 19800, "desgaste_mm": 0.44, "limite_mm": 0.6, "disp": 0.954, "oee": 0.882, "mtbf_h": 176, "mttr_h": 3.0, "status": "Normal"}, {"id": "LAM-F5", "nome": "Cadeira Acabadora F5", "tipo": "Acabador", "forca_cap_kn": 24000, "forca_media_kn": 18400, "desgaste_mm": 0.48, "limite_mm": 0.55, "disp": 0.935, "oee": 0.851, "mtbf_h": 142, "mttr_h": 3.5, "status": "Atenção"}, {"id": "LAM-F6", "nome": "Cadeira Acabadora F6", "tipo": "Acabador", "forca_cap_kn": 22000, "forca_media_kn": 17200, "desgaste_mm": 0.52, "limite_mm": 0.55, "disp": 0.918, "oee": 0.824, "mtbf_h": 124, "mttr_h": 4.1, "status": "Crítico"}, {"id": "LAM-F7", "nome": "Cadeira Acabadora F7", "tipo": "Acabador", "forca_cap_kn": 20000, "forca_media_kn": 15900, "desgaste_mm": 0.49, "limite_mm": 0.55, "disp": 0.926, "oee": 0.838, "mtbf_h": 135, "mttr_h": 3.8, "status": "Atenção"}, {"id": "RESF-01", "nome": "Mesa Resfriamento & Secagem", "tipo": "Resfriamento/Secagem", "forca_cap_kn": 0, "forca_media_kn": 0, "desgaste_mm": 0.0, "limite_mm": 0.0, "disp": 0.921, "oee": 0.831, "mtbf_h": 128, "mttr_h": 3.9, "status": "Crítico"}, {"id": "BOB-01", "nome": "Bobinadeira Automática #1", "tipo": "Bobinamento", "forca_cap_kn": 0, "forca_media_kn": 0, "desgaste_mm": 0.22, "limite_mm": 0.45, "disp": 0.964, "oee": 0.896, "mtbf_h": 204, "mttr_h": 2.5, "status": "Normal"}], "fmea": [{"id": "FM-01", "etapa": "Resfriamento/Secagem", "modo": "Secagem superficial ineficiente na saída da mesa laminar", "efeito": "Manchas de oxidação/umidade e rejeição comercial", "causa": "Queda de pressão nos sopradores de ar e desgaste de rolos espremedores", "controle": "Inspeção visual na bobinadeira", "s": 8, "o": 7, "d": 6, "acao": "Instalar sensor de umidade inline + preventiva quinzenal nos sopradores", "s2": 8, "o2": 3, "d2": 3, "npr1": 336, "npr2": 72, "reducao": 0.786, "prioridade": "Crítica"}, {"id": "FM-02", "etapa": "Descarepação", "modo": "Pressão insuficiente nos jatos de descarepação (< 160 bar)", "efeito": "Carepa incrustada na superfície da tira laminada", "causa": "Entupimento parcial dos bicos aspersores e filtro sem retrolavagem", "controle": "Manômetro local verificado por turno", "s": 9, "o": 6, "d": 6, "acao": "Transmissor de pressão no CLP com alarme CEP e troca programada de bicos", "s2": 9, "o2": 3, "d2": 2, "npr1": 324, "npr2": 54, "reducao": 0.833, "prioridade": "Crítica"}, {"id": "FM-03", "etapa": "Acabador F5-F7", "modo": "Desvio de espessura acima da tolerância nas cadeiras F6/F7", "efeito": "Bobina fora de especificação dimensional (especialmente API 5L X60)", "causa": "Desgaste acelerado de cilindros de trabalho e atraso no ajuste AGC", "controle": "Medidor de raios-X na saída F7", "s": 9, "o": 6, "d": 5, "acao": "Reduzir campanha de cilindros F6/F7 e recalibrar malha AGC", "s2": 9, "o2": 2, "d2": 3, "npr1": 270, "npr2": 54, "reducao": 0.8, "prioridade": "Crítica"}, {"id": "FM-04", "etapa": "Forno Reaquecimento", "modo": "Subaquecimento da placa no desenfornamento (< 1195 °C)", "efeito": "Aumento brusco da força de laminação e trincas de borda", "causa": "Desbalanceamento de queimadores da zona de encharque e atraso de ritmo", "controle": "Termopares da abóbada e pirômetro de saída", "s": 8, "o": 5, "d": 6, "acao": "Calibrar malha ar/combustível e implantar carta CEP de desenfornamento", "s2": 8, "o2": 2, "d2": 3, "npr1": 240, "npr2": 48, "reducao": 0.8, "prioridade": "Alta"}, {"id": "FM-05", "etapa": "Resfriamento/Secagem", "modo": "Resfriamento laminar desbalanceado (topo vs. base)", "efeito": "Ondulação de borda/centro e perda de planicidade", "causa": "Válvulas proporcionais travadas nos cabeçotes de água laminar", "controle": "Pirômetro de bobinamento", "s": 8, "o": 5, "d": 6, "acao": "Revisar válvulas proporcionais e criar carta CEP para ΔT topo/base", "s2": 8, "o2": 2, "d2": 3, "npr1": 240, "npr2": 48, "reducao": 0.8, "prioridade": "Alta"}, {"id": "FM-06", "etapa": "Desbaste R1-R2", "modo": "Desalinhamento lateral da placa no desbaste (camber)", "efeito": "Risco de encalhe (cobble) no trem acabador e parada de linha", "causa": "Folga nas guias laterais hidráulicas de R1/R2", "controle": "Câmera de centragem manual", "s": 9, "o": 4, "d": 5, "acao": "Ajustar folga das guias hidráulicas e automatizar centragem por laser", "s2": 9, "o2": 2, "d2": 3, "npr1": 180, "npr2": 54, "reducao": 0.7, "prioridade": "Alta"}, {"id": "FM-07", "etapa": "Acabador F5-F7", "modo": "Falha de lubrificação dos mancais dos cilindros de encosto", "efeito": "Aquecimento anormal, marcação na tira e parada não programada", "causa": "Contaminação por água no óleo circulante", "controle": "Análise mensal de óleo", "s": 8, "o": 4, "d": 6, "acao": "Instalar sensor online de água no óleo e centrífuga dedicada", "s2": 8, "o2": 2, "d2": 2, "npr1": 192, "npr2": 32, "reducao": 0.833, "prioridade": "Alta"}, {"id": "FM-08", "etapa": "Resfriamento/Secagem", "modo": "Acúmulo de água residual antes da bobinadeira", "efeito": "Escorregamento na bobinadeira e oxidação inter-espiras", "causa": "Falha na faca de ar (air knife) e desalinhamento de cortinas de água", "controle": "Checagem visual do operador", "s": 7, "o": 6, "d": 5, "acao": "Padronizar ângulo das facas de ar e incluir checklist de turno", "s2": 7, "o2": 2, "d2": 3, "npr1": 210, "npr2": 42, "reducao": 0.8, "prioridade": "Alta"}, {"id": "FM-09", "etapa": "Acabador F1-F4", "modo": "Variação de tensão entre cadeiras (looper instável)", "efeito": "Estreitamento localizado de largura (necking)", "causa": "Descalibração do transdutor de posição do looper F2/F3", "controle": "Monitoramento supervisório", "s": 7, "o": 4, "d": 5, "acao": "Calibração trimestral dos loopers e sintonia PID", "s2": 7, "o2": 2, "d2": 3, "npr1": 140, "npr2": 42, "reducao": 0.7, "prioridade": "Média"}, {"id": "FM-10", "etapa": "Descarepação", "modo": "Desalinhamento do jato de alta pressão", "efeito": "Faixas longitudinais de carepa não removida", "causa": "Vibração no coletor (header) de descarepação", "controle": "Inspeção de qualidade pós-laminação", "s": 7, "o": 5, "d": 5, "acao": "Reforçar suportes do header e realizar teste de pegada (footprint) mensal", "s2": 7, "o2": 2, "d2": 3, "npr1": 175, "npr2": 42, "reducao": 0.76, "prioridade": "Alta"}, {"id": "FM-11", "etapa": "Bobinamento", "modo": "Telescopagem da bobina durante o enrolamento", "efeito": "Dano nas bordas e retrabalho na linha de inspeção", "causa": "Desgaste nas guias laterais da bobinadeira", "controle": "Inspeção visual na expedição", "s": 6, "o": 5, "d": 4, "acao": "Substituir placas de desgaste e calibrar força das guias", "s2": 6, "o2": 2, "d2": 3, "npr1": 120, "npr2": 36, "reducao": 0.7, "prioridade": "Média"}, {"id": "FM-12", "etapa": "Acabador F5-F7", "modo": "Quebra térmica superficial (fire-cracking) nos cilindros", "efeito": "Rugosidade excessiva e marcas repetitivas na tira", "causa": "Refrigeração deficiente dos cilindros de trabalho", "controle": "Inspeção na oficina de cilindros", "s": 7, "o": 4, "d": 5, "acao": "Auditar vazão dos bicos de refrigeração dos cilindros a cada troca", "s2": 7, "o2": 2, "d2": 2, "npr1": 140, "npr2": 28, "reducao": 0.8, "prioridade": "Média"}], "plano_5w2h": [{"id": "ACT-01", "fmea": "FM-01", "area": "Resfriamento/Secagem", "what": "Instalar sensor óptico de umidade residual e revisar sopradores de secagem", "why": "Eliminar manchas de umidade/oxidação e elevar Cpk de secagem", "where": "Saída da Mesa Laminar (RESF-01)", "when": "2026-07-15", "who": "Eng. Processos / Instrumentação", "how": "Sensor IR inline, revisão de rolos espremedores e preventiva quinzenal", "how_much": 48500, "status": "Em Andamento", "progresso": 0.65}, {"id": "ACT-02", "fmea": "FM-02", "area": "Descarepação", "what": "Automatizar monitoramento de pressão com alarme CEP no CLP (< 165 bar)", "why": "Reduzir defeitos de carepa incrustada no Pareto", "where": "Descarepador Primário/Secundário (DESC-01)", "when": "2026-07-10", "who": "Automação Industrial", "how": "Transmissores redundantes e lógica de alarme automático", "how_much": 32000, "status": "Concluído", "progresso": 1.0}, {"id": "ACT-03", "fmea": "FM-03", "area": "Acabador F5-F7", "what": "Reduzir campanha de cilindros F6/F7 e recalibrar malha AGC para API 5L X60", "why": "Elevar Cpk de espessura para ≥ 1,33 em aços de alta resistência", "where": "Cadeiras Acabadoras F5, F6 e F7", "when": "2026-07-20", "who": "Eng. Laminação / Oficina Cilindros", "how": "Revisar limite de troca para 0,48 mm e sintonia da malha AGC", "how_much": 18500, "status": "Em Andamento", "progresso": 0.7}, {"id": "ACT-04", "fmea": "FM-04", "area": "Forno Reaquecimento", "what": "Calibrar queimadores da zona de encharque e coberturas térmicas", "why": "Estabilizar desenfornamento em 1220–1235 °C e reduzir pico de força", "where": "Forno #1 (FORNO-01) e Mesa de Transferência", "when": "2026-08-05", "who": "Manutenção Térmica / Mecânica", "how": "Ajuste relação ar/combustível e troca de módulos refratários", "how_much": 41000, "status": "Atrasado", "progresso": 0.35}, {"id": "ACT-05", "fmea": "FM-05", "area": "Resfriamento/Secagem", "what": "Revisar válvulas proporcionais da mesa laminar e implantar CEP ΔT", "why": "Corrigir ondulação/planicidade e estabilizar temperatura de bobinamento", "where": "Mesa de Resfriamento Laminar (RESF-01)", "when": "2026-07-30", "who": "Manut. Hidráulica / Qualidade", "how": "Calibração em bancada das válvulas + painel CEP no supervisório", "how_much": 27400, "status": "Em Andamento", "progresso": 0.5}, {"id": "ACT-06", "fmea": "FM-06", "area": "Desbaste R1-R2", "what": "Ajustar folgas das guias laterais hidráulicas e calibrar centragem", "why": "Prevenir camber e risco de cobble nas cadeiras acabadoras", "where": "Laminadores Desbastadores R1 e R2", "when": "2026-08-10", "who": "Manutenção Mecânica", "how": "Usinagem de calços, revisão hidráulica e alinhamento a laser", "how_much": 24000, "status": "Planejado", "progresso": 0.15}, {"id": "ACT-07", "fmea": "FM-07", "area": "Acabador F5-F7", "what": "Instalar sensor online de umidade no óleo dos mancais de encosto", "why": "Evitar paradas não programadas e elevar MTBF de F5–F7", "where": "Central de Lubrificação Acabador", "when": "2026-08-18", "who": "Eng. Confiabilidade", "how": "Sensores capacitivos integrados ao monitoramento preditivo", "how_much": 36800, "status": "Em Andamento", "progresso": 0.45}, {"id": "ACT-08", "fmea": "FM-08", "area": "Resfriamento/Secagem", "what": "Padronizar ângulo das facas de ar (air knives) e checklist de secagem", "why": "Impedir arraste de água para a bobinadeira e oxidação inter-espiras", "where": "Zona de Secagem Pré-Bobinadeira", "when": "2026-06-30", "who": "Operação LTQ / Turnos A, B e C", "how": "Gabarito físico de ângulo e rotina de checagem por turno", "how_much": 6500, "status": "Concluído", "progresso": 1.0}, {"id": "ACT-09", "fmea": "FM-09", "area": "Acabador F1-F4", "what": "Calibrar transdutores dos loopers F2/F3 e ajustar ganhos PID", "why": "Garantir estabilidade de tensão e largura constante na tira", "where": "Cadeiras Acabadoras F2 e F3", "when": "2026-07-25", "who": "Automação Industrial", "how": "Teste com simulador de ângulo em parada programada", "how_much": 9200, "status": "Concluído", "progresso": 1.0}, {"id": "ACT-10", "fmea": "FM-10", "area": "Descarepação", "what": "Implantar teste mensal de pegada (footprint) e troca preventiva de bicos", "why": "Garantir cobertura uniforme do jato em toda a largura da placa", "where": "Headers de Descarepação (DESC-01)", "when": "2026-07-05", "who": "Manut. Mecânica / Qualidade", "how": "Teste em chapa de alumínio a cada 30 dias com critério de desgaste", "how_much": 14000, "status": "Em Andamento", "progresso": 0.8}, {"id": "ACT-11", "fmea": "FM-11", "area": "Bobinamento", "what": "Trocar placas de desgaste das guias laterais da bobinadeira #1", "why": "Eliminar telescopagem e danos de borda nas bobinas", "where": "Bobinadeira Automática #1 (BOB-01)", "when": "2026-08-22", "who": "Manutenção Mecânica", "how": "Substituição em parada programada e conferência de paralelismo", "how_much": 15600, "status": "Planejado", "progresso": 0.1}, {"id": "ACT-12", "fmea": "FM-12", "area": "Acabador F5-F7", "what": "Treinar Turno C no plano de reação OCAP para cartas CEP", "why": "Nivelar desempenho entre turnos e reduzir variabilidade na secagem", "where": "Sala de Controle LTQ", "when": "2026-07-12", "who": "Eng. Qualidade / Green Belt", "how": "Workshop prático de 4h com cartas CEP no Power BI", "how_much": 3500, "status": "Concluído", "progresso": 1.0}], "dax_measures": [["Total Bobinas", "Fato_Producao_LTQ", "Total Bobinas = COUNTROWS(Fato_Producao_LTQ)", "Volume total de bobinas produzidas"], ["Rendimento Metálico (%)", "Fato_Producao_LTQ", "Rendimento Metalico % = DIVIDE(SUM(Fato_Producao_LTQ[Peso_Saida_t]), SUM(Fato_Producao_LTQ[Peso_Entrada_t]), 0)", "Eficiência metálica ponderada"], ["Taxa de Refugo / NC (%)", "Fato_Producao_LTQ", "Taxa NC % = DIVIDE(CALCULATE(COUNTROWS(Fato_Producao_LTQ), Fato_Producao_LTQ[Status_Qualidade] = \"Não Conforme\"), [Total Bobinas], 0)", "Percentual de bobinas não conformes"], ["COPQ Total (R$)", "Fato_Producao_LTQ", "COPQ Total = SUM(Fato_Producao_LTQ[Custo_Nao_Qualidade_BRL])", "Custo total da não qualidade"], ["Cpk Espessura Dinâmico", "Fato_Producao_LTQ", "Cpk Espessura = VAR mu = AVERAGE(Fato_Producao_LTQ[Espessura_Medida_mm]) VAR sd = STDEV.S(Fato_Producao_LTQ[Espessura_Medida_mm]) VAR lie = MIN(Especificacoes_Aco[Espessura_LIE]) VAR lse = MAX(Especificacoes_Aco[Espessura_LSE]) RETURN MIN(DIVIDE(lse - mu, 3 * sd), DIVIDE(mu - lie, 3 * sd))", "Cpk dinâmico por grau de aço"], ["Cpk Secagem/Umidade", "Fato_Producao_LTQ", "Cpk Umidade = DIVIDE(MAX(Especificacoes_Aco[Umidade_LSE]) - AVERAGE(Fato_Producao_LTQ[Umidade_Residual_Secagem_pct]), 3 * STDEV.S(Fato_Producao_LTQ[Umidade_Residual_Secagem_pct]), 0)", "Capabilidade unilateral da secagem"], ["LSC Umidade (+3σ)", "Fato_Producao_LTQ", "LSC Umidade = AVERAGE(Fato_Producao_LTQ[Umidade_Residual_Secagem_pct]) + 3 * STDEV.S(Fato_Producao_LTQ[Umidade_Residual_Secagem_pct])", "Limite Superior de Controle CEP"], ["Média Temp. Forno (°C)", "Fato_Producao_LTQ", "Media Temp Forno = AVERAGE(Fato_Producao_LTQ[Temp_Desenfornamento_C])", "Temperatura média de desenfornamento"], ["OEE Médio Laminadores", "Dim_Laminadores", "OEE Medio = AVERAGE(Dim_Laminadores[OEE_pct])", "Eficiência global média das cadeiras"], ["Redução Média NPR (%)", "PFMEA_LTQ", "Reducao NPR % = DIVIDE(SUM(PFMEA_LTQ[NPR_Inicial]) - SUM(PFMEA_LTQ[NPR_Final]), SUM(PFMEA_LTQ[NPR_Inicial]), 0)", "Eficácia projetada do PFMEA"], ["% Ações 5W2H Concluídas", "Plano_5W2H", "Acoes Concluidas % = DIVIDE(CALCULATE(COUNTROWS(Plano_5W2H), Plano_5W2H[Status] = \"Concluído\"), COUNTROWS(Plano_5W2H), 0)", "Aderência ao plano de ação"]], "advanced_stats": {"anova_umidade_turno": {"f_stat": 3.966, "p_value": 0.0207, "medias": {"Turno A": 1.16, "Turno B": 1.17, "Turno C": 1.31}}, "anova_forca_aco": {"f_stat": 238.488, "p_value": 9.45e-62}, "regressao_forca_temp": {"slope": -179.63, "intercept": 173722.1, "r": -0.87, "r2": 0.758, "p_value": 1.14e-56}, "aco_summary": [{"aco": "SAE 1008", "bobinas": 59, "nc": 3, "taxa_nc": 0.0508, "copq": 32030.16, "cpk_esp": 1.12, "cpk_um": 0.83, "forca_media": 18397.0}, {"aco": "SAE 1020", "bobinas": 37, "nc": 4, "taxa_nc": 0.1081, "copq": 37803.93, "cpk_esp": 0.72, "cpk_um": 0.72, "forca_media": 18482.0}, {"aco": "ASTM A36", "bobinas": 38, "nc": 6, "taxa_nc": 0.1579, "copq": 65175.16, "cpk_esp": 0.89, "cpk_um": 0.59, "forca_media": 19639.0}, {"aco": "API 5L X60", "bobinas": 46, "nc": 7, "taxa_nc": 0.1522, "copq": 73301.99, "cpk_esp": 0.7, "cpk_um": 0.58, "forca_media": 23095.0}]}};
+
+    const state = {
+      tab: 'overview',
+      mes: 'ALL',
+      turno: 'ALL',
+      aco: 'ALL',
+      etapa: 'ALL',
+      cepVar: 'umidade',
+      lamStatus: 'ALL',
+      fmeaPrio: 'ALL',
+      p5Status: 'ALL',
+      plano: RAW_DATA.plano_5w2h.map(item => ({ ...item }))
+    };
+
+    const charts = {};
+
+    const VAR_LABELS = {
+      umidade: { label: 'Umidade Residual / Secagem', dec: 2, oneSidedUpper: true },
+      temp_forno: { label: 'Temp. Desenfornamento (Forno)', dec: 1, oneSidedUpper: false },
+      espessura: { label: 'Espessura de Saída', dec: 3, oneSidedUpper: false },
+      temp_acab: { label: 'Temperatura de Acabamento', dec: 1, oneSidedUpper: false },
+      temp_bob: { label: 'Temperatura de Bobinamento', dec: 1, oneSidedUpper: false },
+      pressao_desc: { label: 'Pressão de Descarepação', dec: 1, oneSidedUpper: false }
+    };
+
+    function getActiveMeta(key) {
+      const spGrade = RAW_DATA.specs_by_aco[state.aco] || RAW_DATA.specs_by_aco.ALL;
+      const sp = spGrade[key];
+      const base = VAR_LABELS[key];
+      return { label: base.label, unit: sp.unidade, lie: sp.lie, lse: sp.lse, dec: base.dec, oneSidedUpper: base.oneSidedUpper };
+    }
+
+    function fmtNum(v, dec = 1) {
+      if (!Number.isFinite(v)) return '-';
+      return v.toLocaleString('pt-BR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    }
+    function fmtBRL(v) {
+      if (!Number.isFinite(v)) return 'R$ 0';
+      return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+    }
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    function copyText(text, label) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast('DAX copiada: ' + label)).catch(() => fallbackCopy(text, label));
+      } else { fallbackCopy(text, label); }
+    }
+    function fallbackCopy(text, label) {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); showToast('DAX copiada: ' + label); } catch (e) { showToast('Selecione e copie manualmente.'); }
+      document.body.removeChild(ta);
+    }
+
+    function getFilteredBobinas() {
+      return RAW_DATA.bobinas.filter(b => {
+        if (state.mes !== 'ALL' && b.mes !== state.mes) return false;
+        if (state.turno !== 'ALL' && b.turno !== state.turno) return false;
+        if (state.aco !== 'ALL' && b.aco !== state.aco) return false;
+        if (state.etapa !== 'ALL' && b.etapa !== state.etapa) return false;
+        return true;
+      });
+    }
+
+    function calcStats(values, meta) {
+      const n = values.length;
+      if (n < 2) return { mean: 0, std: 0, lsc: 0, lic: 0, cp: 0, cpk: 0, oocCount: 0 };
+      const mean = values.reduce((a, b) => a + b, 0) / n;
+      const variance = values.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1);
+      const std = Math.sqrt(variance);
+      const lsc = mean + 3 * std;
+      const lic = Math.max(0, mean - 3 * std);
+      const cp = std > 0 ? (meta.lse - meta.lie) / (6 * std) : 0;
+      const cpk = std > 0
+        ? (meta.oneSidedUpper
+            ? (meta.lse - mean) / (3 * std)
+            : Math.min((meta.lse - mean) / (3 * std), (mean - meta.lie) / (3 * std)))
+        : 0;
+      const oocCount = values.filter(v => v > lsc || v < lic).length;
+      return { mean, std, lsc, lic, cp, cpk, oocCount };
+    }
+
+    function destroyChart(id) {
+      if (charts[id]) { charts[id].destroy(); delete charts[id]; }
+    }
+
+    function renderOverview(rows) {
+      const n = rows.length;
+      const sumEnt = rows.reduce((s, r) => s + r.peso_ent, 0);
+      const sumSai = rows.reduce((s, r) => s + r.peso_sai, 0);
+      const rend = sumEnt > 0 ? (sumSai / sumEnt) * 100 : 0;
+      const ncRows = rows.filter(r => r.status === 'Não Conforme');
+      const taxaNc = n > 0 ? (ncRows.length / n) * 100 : 0;
+      const copq = rows.reduce((s, r) => s + r.copq, 0);
+      const umidMeta = getActiveMeta('umidade');
+      const umidStats = calcStats(rows.map(r => r.umidade), umidMeta);
+
+      document.getElementById('kpi-bobinas').textContent = n.toLocaleString('pt-BR');
+      document.getElementById('kpi-ton').textContent = fmtNum(sumSai, 1) + ' t laminadas';
+      document.getElementById('kpi-rendimento').textContent = fmtNum(rend, 2) + '%';
+      document.getElementById('kpi-taxa-nc').textContent = fmtNum(taxaNc, 1) + '%';
+      document.getElementById('kpi-qtd-nc').textContent = ncRows.length + ' bobinas NC';
+      document.getElementById('kpi-copq').textContent = fmtBRL(copq);
+      document.getElementById('kpi-cpk-umid').textContent = fmtNum(umidStats.cpk, 2);
+      document.getElementById('kpi-cpk-sub').textContent = 'LSE: ' + fmtNum(umidMeta.lse, 2) + '% | Meta ≥ 1,33';
+
+      const defMap = {};
+      ncRows.forEach(r => { defMap[r.defeito] = (defMap[r.defeito] || 0) + 1; });
+      const defEntries = Object.entries(defMap).sort((a, b) => b[1] - a[1]);
+      const defLabels = defEntries.map(e => e[0]);
+      const defCounts = defEntries.map(e => e[1]);
+      let acc = 0; const totalNc = ncRows.length || 1;
+      const defCum = defCounts.map(c => { acc += c; return Number(((acc / totalNc) * 100).toFixed(1)); });
+
+      destroyChart('pareto');
+      charts.pareto = new Chart(document.getElementById('chart-pareto'), {
+        type: 'bar',
+        data: {
+          labels: defLabels.length ? defLabels : ['Sem Defeitos'],
+          datasets: [
+            { label: 'Ocorrências', data: defCounts.length ? defCounts : [0], backgroundColor: '#1b365d', borderRadius: 5, yAxisID: 'y' },
+            { label: '% Acumulada', data: defCum.length ? defCum : [0], type: 'line', borderColor: '#d97706', backgroundColor: '#d97706', tension: 0.25, yAxisID: 'y1' }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          scales: {
+            y: { beginAtZero: true, title: { display: true, text: 'Bobinas NC' } },
+            y1: { beginAtZero: true, max: 100, position: 'right', grid: { drawOnChartArea: false }, ticks: { callback: v => v + '%' } }
+          }
+        }
+      });
+
+      const mesesOrder = ['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06'];
+      const mesLabelsMap = { '2026-01': 'Jan/26', '2026-02': 'Fev/26', '2026-03': 'Mar/26', '2026-04': 'Abr/26', '2026-05': 'Mai/26', '2026-06': 'Jun/26' };
+      const trendNc = [], trendRend = [];
+      mesesOrder.forEach(m => {
+        const sub = rows.filter(r => r.mes === m);
+        const mNc = sub.filter(r => r.status === 'Não Conforme').length;
+        trendNc.push(sub.length ? Number(((mNc / sub.length) * 100).toFixed(1)) : 0);
+        const sE = sub.reduce((a, b) => a + b.peso_ent, 0);
+        const sS = sub.reduce((a, b) => a + b.peso_sai, 0);
+        trendRend.push(sE > 0 ? Number(((sS / sE) * 100).toFixed(2)) : null);
+      });
+
+      destroyChart('trend');
+      charts.trend = new Chart(document.getElementById('chart-trend'), {
+        type: 'bar',
+        data: {
+          labels: mesesOrder.map(m => mesLabelsMap[m]),
+          datasets: [
+            { label: 'Taxa NC (%)', data: trendNc, backgroundColor: '#e11d48', borderRadius: 4, yAxisID: 'y' },
+            { label: 'Rendimento (%)', data: trendRend, type: 'line', borderColor: '#059669', backgroundColor: '#059669', tension: 0.25, yAxisID: 'y1' }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          scales: {
+            y: { beginAtZero: true, title: { display: true, text: 'Taxa NC (%)' } },
+            y1: { min: 94, max: 99, position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: 'Rendimento (%)' } }
+          }
+        }
+      });
+
+      const etapas = ['Forno Reaquecimento', 'Descarepação', 'Desbaste R1-R2', 'Acabador F1-F4', 'Acabador F5-F7', 'Resfriamento/Secagem'];
+      const copqEtapa = etapas.map(et => Math.round(rows.filter(r => r.etapa === et).reduce((a, b) => a + b.copq, 0)));
+      destroyChart('copqEtapa');
+      charts.copqEtapa = new Chart(document.getElementById('chart-copq-etapa'), {
+        type: 'bar',
+        data: { labels: etapas.map(e => e.replace('Forno Reaquecimento', 'Forno').replace('Resfriamento/Secagem', 'Secagem')), datasets: [{ label: 'COPQ (R$)', data: copqEtapa, backgroundColor: '#2c5282', borderRadius: 5 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { callback: v => 'R$ ' + (v / 1000).toFixed(0) + 'k' } } } }
+      });
+
+      const turnos = ['Turno A', 'Turno B', 'Turno C'];
+      const ncTurno = turnos.map(t => { const sub = rows.filter(r => r.turno === t); return sub.length ? Number(((sub.filter(r => r.status === 'Não Conforme').length / sub.length) * 100).toFixed(1)) : 0; });
+      const umidTurno = turnos.map(t => { const sub = rows.filter(r => r.turno === t); return sub.length ? Number((sub.reduce((a, b) => a + b.umidade, 0) / sub.length).toFixed(2)) : 0; });
+      destroyChart('turno');
+      charts.turno = new Chart(document.getElementById('chart-turno'), {
+        type: 'bar',
+        data: { labels: turnos, datasets: [{ label: 'Taxa NC (%)', data: ncTurno, backgroundColor: '#d97706', borderRadius: 5, yAxisID: 'y' }, { label: 'Umidade (%)', data: umidTurno, backgroundColor: '#0284c7', borderRadius: 5, yAxisID: 'y1' }] },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true }, y1: { beginAtZero: true, max: 2.2, position: 'right', grid: { drawOnChartArea: false } } } }
+      });
+
+      const acoS = RAW_DATA.advanced_stats.aco_summary;
+      destroyChart('acoComp');
+      charts.acoComp = new Chart(document.getElementById('chart-aco-comp'), {
+        type: 'bar',
+        data: {
+          labels: acoS.map(a => a.aco),
+          datasets: [
+            { label: 'Taxa NC (%)', data: acoS.map(a => Number((a.taxa_nc * 100).toFixed(1))), backgroundColor: '#e11d48', borderRadius: 4, yAxisID: 'y' },
+            { label: 'Cpk Espessura', data: acoS.map(a => a.cpk_esp), type: 'line', borderColor: '#1b365d', backgroundColor: '#1b365d', yAxisID: 'y1' }
+          ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, title: { display: true, text: 'Taxa NC (%)' } }, y1: { beginAtZero: true, max: 1.6, position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: 'Cpk' } } } }
+      });
+    }
+
+    function renderCEP(rows) {
+      const key = state.cepVar;
+      const meta = getActiveMeta(key);
+      const vals = rows.map(r => r[key]);
+      const st = calcStats(vals, meta);
+
+      document.getElementById('cep-active-grade-note').textContent =
+        'Especificações ativas (' + (state.aco === 'ALL' ? 'Padrão Geral LTQ' : state.aco) + '): LIE ' + fmtNum(meta.lie, meta.dec) + ' | LSE ' + fmtNum(meta.lse, meta.dec) + ' ' + meta.unit;
+      document.getElementById('cep-mean').textContent = fmtNum(st.mean, meta.dec) + ' ' + meta.unit;
+      document.getElementById('cep-std').textContent = fmtNum(st.std, meta.dec) + ' ' + meta.unit;
+      document.getElementById('cep-cp').textContent = fmtNum(st.cp, 2);
+      document.getElementById('cep-cpk').textContent = fmtNum(st.cpk, 2);
+      document.getElementById('cep-limits').textContent = fmtNum(st.lic, meta.dec) + ' / ' + fmtNum(st.lsc, meta.dec);
+      document.getElementById('cep-ooc').textContent = st.oocCount;
+      document.getElementById('cep-chart-title').textContent = 'Carta de Controle Individual (I) — ' + meta.label + ' (' + meta.unit + ')';
+      document.getElementById('cep-spec-note').textContent = 'LIE: ' + fmtNum(meta.lie, meta.dec) + ' | LSE: ' + fmtNum(meta.lse, meta.dec) + ' ' + meta.unit;
+
+      const sliceRows = rows.slice(-60);
+      const labels = sliceRows.map(r => r.id_bobina.replace('BOB-2026-', '#'));
+      const series = sliceRows.map(r => r[key]);
+      const ptColors = series.map(v => (v > st.lsc || v < st.lic) ? '#e11d48' : '#1b365d');
+      const ptRadii = series.map(v => (v > st.lsc || v < st.lic) ? 5 : 2.5);
+
+      destroyChart('cepLine');
+      charts.cepLine = new Chart(document.getElementById('chart-cep-line'), {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            { label: meta.label, data: series, borderColor: '#2c5282', backgroundColor: ptColors, pointBackgroundColor: ptColors, pointRadius: ptRadii, tension: 0.12 },
+            { label: 'LSC (+3σ)', data: series.map(() => Number(st.lsc.toFixed(meta.dec))), borderColor: '#e11d48', borderDash: [6, 4], pointRadius: 0, borderWidth: 1.8 },
+            { label: 'Média (CL)', data: series.map(() => Number(st.mean.toFixed(meta.dec))), borderColor: '#059669', pointRadius: 0, borderWidth: 1.8 },
+            { label: 'LIC (-3σ)', data: series.map(() => Number(st.lic.toFixed(meta.dec))), borderColor: '#e11d48', borderDash: [6, 4], pointRadius: 0, borderWidth: 1.8 }
+          ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { maxTicksLimit: 12 } } } }
+      });
+
+      // Histograma
+      const minV = vals.length ? Math.min(...vals) : 0;
+      const maxV = vals.length ? Math.max(...vals) : 1;
+      const bins = 10; const step = (maxV - minV) / bins || 0.1;
+      const counts = new Array(bins).fill(0), binLabels = [], binColors = [];
+      for (let i = 0; i < bins; i++) {
+        const mid = minV + (i + 0.5) * step;
+        binLabels.push(fmtNum(mid, meta.dec));
+        binColors.push((mid > meta.lse || (!meta.oneSidedUpper && mid < meta.lie)) ? '#e11d48' : '#0284c7');
+      }
+      vals.forEach(v => { let idx = Math.floor((v - minV) / step); if (idx >= bins) idx = bins - 1; if (idx < 0) idx = 0; counts[idx]++; });
+      destroyChart('cepHist');
+      charts.cepHist = new Chart(document.getElementById('chart-cep-hist'), {
+        type: 'bar', data: { labels: binLabels, datasets: [{ label: 'Frequência', data: counts, backgroundColor: binColors, borderRadius: 4 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+      });
+
+      // Carta MR (Amplitude Móvel)
+      const mrVals = [];
+      for (let i = 1; i < series.length; i++) mrVals.push(Number(Math.abs(series[i] - series[i - 1]).toFixed(meta.dec)));
+      const mrBar = mrVals.length ? mrVals.reduce((a, b) => a + b, 0) / mrVals.length : 0;
+      const lscMr = 3.267 * mrBar;
+      destroyChart('cepMr');
+      charts.cepMr = new Chart(document.getElementById('chart-cep-mr'), {
+        type: 'line',
+        data: {
+          labels: labels.slice(1),
+          datasets: [
+            { label: 'Amplitude Móvel (MR)', data: mrVals, borderColor: '#2c5282', pointRadius: 2.5, tension: 0.1 },
+            { label: 'MR Médio', data: mrVals.map(() => Number(mrBar.toFixed(meta.dec))), borderColor: '#059669', pointRadius: 0 },
+            { label: 'LSC MR', data: mrVals.map(() => Number(lscMr.toFixed(meta.dec))), borderColor: '#e11d48', borderDash: [6, 4], pointRadius: 0 }
+          ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { maxTicksLimit: 12 } } } }
+      });
+
+      // Regressão Linear: Força vs. Temp. Acabamento
+      const reg = RAW_DATA.advanced_stats.regressao_forca_temp;
+      document.getElementById('reg-note').textContent = 'Força = ' + fmtNum(reg.slope, 1) + ' × Temp + ' + fmtNum(reg.intercept, 0) + ' | R² = ' + fmtNum(reg.r2, 3) + ' (r = ' + fmtNum(reg.r, 2) + ')';
+      const pts = rows.map(r => ({ x: r.temp_acab, y: r.forca_kn }));
+      destroyChart('regScatter');
+      charts.regScatter = new Chart(document.getElementById('chart-reg-scatter'), {
+        type: 'scatter',
+        data: { datasets: [{ label: 'Bobinas (Temp. Acab. × Força)', data: pts, backgroundColor: 'rgba(27,54,93,0.65)', pointRadius: 3.5 }] },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          scales: { x: { title: { display: true, text: 'Temp. Acabamento (°C)' } }, y: { title: { display: true, text: 'Força (kN)' } } }
+        }
+      });
+    }
+
+    function badgeClass(status) {
+      const map = {
+        'Normal': 'bg-emerald-100 text-emerald-800', 'Concluído': 'bg-emerald-100 text-emerald-800',
+        'Atenção': 'bg-amber-100 text-amber-800', 'Alta': 'bg-amber-100 text-amber-800',
+        'Em Andamento': 'bg-sky-100 text-sky-800', 'Média': 'bg-sky-100 text-sky-800',
+        'Planejado': 'bg-slate-200 text-slate-700', 'Crítico': 'bg-rose-100 text-rose-800',
+        'Crítica': 'bg-rose-100 text-rose-800', 'Atrasado': 'bg-rose-100 text-rose-800'
+      };
+      return map[status] || 'bg-slate-100 text-slate-700';
+    }
+
+    function renderLaminadores() {
+      const all = RAW_DATA.laminadores;
+      const filtered = state.lamStatus === 'ALL' ? all : all.filter(l => l.status === state.lamStatus);
+      const avgOee = all.reduce((a, b) => a + b.oee, 0) / all.length * 100;
+      const avgDisp = all.reduce((a, b) => a + b.disp, 0) / all.length * 100;
+      const avgMtbf = all.reduce((a, b) => a + b.mtbf_h, 0) / all.length;
+      const alertCount = all.filter(l => l.status !== 'Normal').length;
+
+      document.getElementById('lam-oee').textContent = fmtNum(avgOee, 1) + '%';
+      document.getElementById('lam-disp').textContent = fmtNum(avgDisp, 1) + '%';
+      document.getElementById('lam-mtbf').textContent = fmtNum(avgMtbf, 0) + ' h';
+      document.getElementById('lam-crit').textContent = alertCount;
+
+      destroyChart('lamOee');
+      charts.lamOee = new Chart(document.getElementById('chart-lam-oee'), {
+        type: 'bar',
+        data: { labels: all.map(l => l.id), datasets: [{ label: 'Disponibilidade (%)', data: all.map(l => Number((l.disp * 100).toFixed(1))), backgroundColor: '#0284c7', borderRadius: 4 }, { label: 'OEE (%)', data: all.map(l => Number((l.oee * 100).toFixed(1))), backgroundColor: '#1b365d', borderRadius: 4 }] },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { min: 75, max: 100, ticks: { callback: v => v + '%' } } } }
+      });
+
+      const wearItems = all.filter(l => l.limite_mm > 0);
+      const wearPct = wearItems.map(l => Number(((l.desgaste_mm / l.limite_mm) * 100).toFixed(1)));
+      destroyChart('lamWear');
+      charts.lamWear = new Chart(document.getElementById('chart-lam-wear'), {
+        type: 'bar',
+        data: { labels: wearItems.map(l => l.id), datasets: [{ label: '% Limite de Desgaste', data: wearPct, backgroundColor: wearPct.map(p => p >= 90 ? '#e11d48' : (p >= 80 ? '#d97706' : '#059669')), borderRadius: 4 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, max: 105, ticks: { callback: v => v + '%' } } } }
+      });
+
+      document.getElementById('tbody-laminadores').innerHTML = filtered.map(l => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-3 py-2 font-mono font-semibold text-slate-700">${l.id}</td>
+          <td class="px-3 py-2 font-medium text-slate-900">${l.nome}</td>
+          <td class="px-3 py-2 text-slate-600">${l.tipo}</td>
+          <td class="px-3 py-2 text-right">${l.forca_media_kn > 0 ? l.forca_media_kn.toLocaleString('pt-BR') : '—'}</td>
+          <td class="px-3 py-2 text-right">${l.limite_mm > 0 ? fmtNum(l.desgaste_mm, 2) + ' / ' + fmtNum(l.limite_mm, 2) : '—'}</td>
+          <td class="px-3 py-2 text-right">${fmtNum(l.disp * 100, 1)}%</td>
+          <td class="px-3 py-2 text-right font-semibold">${fmtNum(l.oee * 100, 1)}%</td>
+          <td class="px-3 py-2 text-right">${l.mtbf_h} h</td>
+          <td class="px-3 py-2 text-center"><span class="px-2 py-0.5 rounded-full font-semibold ${badgeClass(l.status)}">${l.status}</span></td>
+        </tr>
+      `).join('');
+    }
+
+    function renderFMEA() {
+      const all = RAW_DATA.fmea;
+      const filtered = state.fmeaPrio === 'ALL' ? all : all.filter(f => f.prioridade === state.fmeaPrio);
+      const maxNpr = Math.max(...all.map(f => f.npr1));
+      const avg1 = all.reduce((a, b) => a + b.npr1, 0) / all.length;
+      const avg2 = all.reduce((a, b) => a + b.npr2, 0) / all.length;
+      const red = ((avg1 - avg2) / avg1) * 100;
+
+      document.getElementById('fmea-max').textContent = maxNpr;
+      document.getElementById('fmea-avg1').textContent = fmtNum(avg1, 1);
+      document.getElementById('fmea-avg2').textContent = fmtNum(avg2, 1);
+      document.getElementById('fmea-red').textContent = fmtNum(red, 1) + '%';
+
+      destroyChart('fmea');
+      charts.fmea = new Chart(document.getElementById('chart-fmea'), {
+        type: 'bar',
+        data: { labels: all.map(f => f.id + ' (' + f.etapa.split(' ')[0] + ')'), datasets: [{ label: 'NPR Inicial', data: all.map(f => f.npr1), backgroundColor: '#e11d48', borderRadius: 4 }, { label: 'NPR Residual', data: all.map(f => f.npr2), backgroundColor: '#059669', borderRadius: 4 }] },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+      });
+
+      document.getElementById('tbody-fmea').innerHTML = filtered.map(f => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-2.5 py-2 font-mono font-semibold text-slate-700">${f.id}</td>
+          <td class="px-2.5 py-2 text-slate-700 whitespace-nowrap">${f.etapa}</td>
+          <td class="px-2.5 py-2 font-medium text-slate-900">${f.modo}</td>
+          <td class="px-2.5 py-2 text-slate-600">${f.causa}</td>
+          <td class="px-2 py-2 text-center font-mono text-slate-700">${f.s}/${f.o}/${f.d}</td>
+          <td class="px-2.5 py-2 text-right font-bold text-rose-700">${f.npr1}</td>
+          <td class="px-2.5 py-2 text-center"><span class="px-2 py-0.5 rounded-full font-semibold ${badgeClass(f.prioridade)}">${f.prioridade}</span></td>
+          <td class="px-2.5 py-2 text-slate-700">${f.acao}</td>
+          <td class="px-2.5 py-2 text-right font-bold text-emerald-700">${f.npr2}</td>
+          <td class="px-2.5 py-2 text-right font-semibold text-emerald-700">-${fmtNum(f.reducao * 100, 0)}%</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderPlano5W2H() {
+      const all = state.plano;
+      const filtered = state.p5Status === 'ALL' ? all : all.filter(p => p.status === state.p5Status);
+      const done = all.filter(p => p.status === 'Concluído').length;
+      const wip = all.filter(p => p.status === 'Em Andamento').length;
+      const late = all.filter(p => p.status === 'Atrasado').length;
+      const budget = all.reduce((a, b) => a + b.how_much, 0);
+      const avgProg = (all.reduce((a, b) => a + b.progresso, 0) / all.length) * 100;
+
+      document.getElementById('p5-prog').textContent = fmtNum(avgProg, 1) + '%';
+      document.getElementById('p5-done').textContent = done + ' de ' + all.length + ' concluídas';
+      document.getElementById('p5-wip').textContent = wip;
+      document.getElementById('p5-late').textContent = late;
+      document.getElementById('p5-budget').textContent = fmtBRL(budget);
+
+      const tbody = document.getElementById('tbody-5w2h');
+      tbody.innerHTML = filtered.map(p => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-2.5 py-2 font-mono font-semibold text-slate-700">${p.id}</td>
+          <td class="px-2.5 py-2 font-mono text-slate-600">${p.fmea}</td>
+          <td class="px-2.5 py-2 font-medium text-slate-900">${p.what}</td>
+          <td class="px-2.5 py-2 text-slate-600">${p.why}</td>
+          <td class="px-2.5 py-2 text-slate-700"><span class="font-medium">${p.where}</span><br><span class="text-slate-500">${p.who}</span></td>
+          <td class="px-2.5 py-2 text-center whitespace-nowrap text-slate-700">${p.when}</td>
+          <td class="px-2.5 py-2 text-right font-medium text-slate-800 whitespace-nowrap">${fmtBRL(p.how_much)}</td>
+          <td class="px-2.5 py-2 text-center">
+            <button type="button" data-cycle-id="${p.id}" class="px-2.5 py-1 rounded-full font-semibold cursor-pointer hover:opacity-80 transition ${badgeClass(p.status)}">
+              ${p.status} (${Math.round(p.progresso * 100)}%)
+            </button>
+          </td>
+        </tr>
+      `).join('');
+
+      tbody.querySelectorAll('[data-cycle-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = state.plano.find(x => x.id === btn.dataset.cycleId);
+          if (!item) return;
+          const order = ['Planejado', 'Em Andamento', 'Concluído', 'Atrasado'];
+          const next = order[(order.indexOf(item.status) + 1) % order.length];
+          item.status = next;
+          item.progresso = next === 'Concluído' ? 1.0 : (next === 'Em Andamento' ? 0.6 : (next === 'Atrasado' ? 0.35 : 0.1));
+          renderPlano5W2H();
+          showToast(item.id + ' atualizado para ' + next);
+        });
+      });
+
+      const daxGrid = document.getElementById('dax-grid');
+      if (!daxGrid.dataset.rendered) {
+        daxGrid.innerHTML = RAW_DATA.dax_measures.map((m, idx) => `
+          <div class="border border-slate-200 rounded-lg p-3 bg-slate-50 flex flex-col justify-between gap-2">
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-slate-800">${m[0]}</span>
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-200 text-slate-700">${m[1]}</span>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-0.5">${m[3]}</p>
+              <pre class="mt-2 p-2 rounded bg-slate-900 text-amber-300 text-[11px] overflow-x-auto font-mono whitespace-pre-wrap">${m[2]}</pre>
+            </div>
+            <button type="button" data-dax-idx="${idx}" class="self-end px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white text-[11px] font-semibold transition">Copiar DAX</button>
+          </div>
+        `).join('');
+        daxGrid.querySelectorAll('[data-dax-idx]').forEach(btn => {
+          btn.addEventListener('click', () => { const m = RAW_DATA.dax_measures[Number(btn.dataset.daxIdx)]; copyText(m[2], m[0]); });
+        });
+        daxGrid.dataset.rendered = '1';
+      }
+    }
+
+    function renderActiveTab() {
+      const rows = getFilteredBobinas();
+      document.getElementById('badge-filtered-count').textContent = rows.length + ' bobinas';
+      ['overview', 'cep', 'laminadores', 'fmea', 'plano'].forEach(t => {
+        const sec = document.getElementById('tab-' + t);
+        if (t === state.tab) sec.classList.remove('hidden'); else sec.classList.add('hidden');
+      });
+      if (state.tab === 'overview') renderOverview(rows);
+      else if (state.tab === 'cep') renderCEP(rows);
+      else if (state.tab === 'laminadores') renderLaminadores();
+      else if (state.tab === 'fmea') renderFMEA();
+      else if (state.tab === 'plano') renderPlano5W2H();
+    }
+
+    function init() {
+      const unique = (arr, fn) => [...new Set(arr.map(fn))];
+      const mesMap = { '2026-01': 'Jan/26', '2026-02': 'Fev/26', '2026-03': 'Mar/26', '2026-04': 'Abr/26', '2026-05': 'Mai/26', '2026-06': 'Jun/26' };
+      const fillSelect = (id, vals, labelFn = x => x) => {
+        const sel = document.getElementById(id);
+        vals.forEach(v => { const opt = document.createElement('option'); opt.value = v; opt.textContent = labelFn(v); sel.appendChild(opt); });
+      };
+      fillSelect('filter-mes', unique(RAW_DATA.bobinas, b => b.mes), v => mesMap[v] || v);
+      fillSelect('filter-turno', unique(RAW_DATA.bobinas, b => b.turno));
+      fillSelect('filter-aco', unique(RAW_DATA.bobinas, b => b.aco));
+      fillSelect('filter-etapa', unique(RAW_DATA.bobinas, b => b.etapa));
+
+      document.getElementById('filter-mes').addEventListener('change', e => { state.mes = e.target.value; renderActiveTab(); });
+      document.getElementById('filter-turno').addEventListener('change', e => { state.turno = e.target.value; renderActiveTab(); });
+      document.getElementById('filter-aco').addEventListener('change', e => { state.aco = e.target.value; renderActiveTab(); });
+      document.getElementById('filter-etapa').addEventListener('change', e => { state.etapa = e.target.value; renderActiveTab(); });
+
+      document.getElementById('btn-reset-filters').addEventListener('click', () => {
+        state.mes = 'ALL'; state.turno = 'ALL'; state.aco = 'ALL'; state.etapa = 'ALL';
+        ['filter-mes', 'filter-turno', 'filter-aco', 'filter-etapa'].forEach(id => { document.getElementById(id).value = 'ALL'; });
+        renderActiveTab(); showToast('Filtros restaurados');
+      });
+
+      document.querySelectorAll('[data-tab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.tab = btn.dataset.tab;
+          document.querySelectorAll('[data-tab]').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          renderActiveTab();
+        });
+      });
+
+      document.getElementById('cep-var-select').addEventListener('change', e => { state.cepVar = e.target.value; renderCEP(getFilteredBobinas()); });
+      document.getElementById('lam-status-filter').addEventListener('change', e => { state.lamStatus = e.target.value; renderLaminadores(); });
+      document.getElementById('fmea-prio-filter').addEventListener('change', e => { state.fmeaPrio = e.target.value; renderFMEA(); });
+      document.getElementById('p5-status-filter').addEventListener('change', e => { state.p5Status = e.target.value; renderPlano5W2H(); });
+
+      if (window.lucide) lucide.createIcons();
+      renderActiveTab();
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
